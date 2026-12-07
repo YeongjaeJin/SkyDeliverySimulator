@@ -1765,6 +1765,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1390679313}
   - component: {fileID: 1390679312}
+  - component: {fileID: 1390679314}
   m_Layer: 0
   m_Name: Preset Mission
   m_TagString: Untagged
@@ -1792,6 +1793,20 @@ MonoBehaviour:
   verticalSpeed: 2
   departureDelay: 1.5
   phase: 0
+--- !u!114 &1390679314
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1390679311}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c561163dfadb45569ac40bd536c0cfc1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: OurCity.Runtime::OurCity.UI.SimulationToolbar
+  mission: {fileID: 1390679312}
+  view: {fileID: 199708127}
 --- !u!4 &1390679313
 Transform:
   m_ObjectHideFlags: 0

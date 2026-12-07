@@ -35,12 +35,14 @@ namespace OurCity.Tests
             try
             {
                 Vector3 start = camera.transform.position;
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.E));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
                 yield return null;
                 yield return null;
                 Assert.That(Vector3.Distance(start, camera.transform.position), Is.GreaterThan(0.001f));
                 Assert.That(camera.transform.position.y, Is.GreaterThan(start.y));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                Assert.That(camera.transform.position.x, Is.EqualTo(start.x).Within(0.001f));
+                Assert.That(camera.transform.position.z, Is.EqualTo(start.z).Within(0.001f));
                 Quaternion rotation = camera.transform.rotation;
                 InputSystem.QueueStateEvent(mouse, new MouseState { delta = new Vector2(120, 35) }.WithButton(MouseButton.Right));
                 yield return null;
@@ -73,6 +75,33 @@ namespace OurCity.Tests
                 Cursor.lockState = initialLock;
                 Cursor.visible = initialVisible;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator PausedFlightAllowsCameraTransitionsAndReset()
+        {
+            yield return SceneManager.LoadSceneAsync("NeighborhoodDemo");
+            var mission = Object.FindAnyObjectByType<DroneMission>();
+            var camera = Object.FindAnyObjectByType<FreeCamera>();
+            camera.SendMessage("OnApplicationFocus", true);
+            yield return null;
+            mission.TogglePlayback();
+            Assert.IsTrue(mission.IsPaused);
+            var start = mission.Drone.position;
+            var free = new Pose(camera.transform.position, camera.transform.rotation);
+            camera.ToggleView();
+            yield return new WaitForSecondsRealtime(0.6f);
+            Assert.That(Vector3.Angle(camera.transform.forward, Vector3.down), Is.LessThan(0.1f));
+            Assert.AreEqual(start, mission.Drone.position);
+            camera.ToggleView();
+            yield return new WaitForSecondsRealtime(0.6f);
+            Assert.That(Vector3.Distance(camera.transform.position, free.position), Is.LessThan(0.001f));
+            Assert.That(Quaternion.Angle(camera.transform.rotation, free.rotation), Is.LessThan(0.1f));
+            mission.ResetToStart();
+            Assert.IsTrue(mission.IsPaused);
+            Assert.AreEqual(mission.PadA.position, mission.Drone.position);
+            mission.TogglePlayback();
+            Assert.IsFalse(mission.IsPaused);
         }
 
         [UnityTearDown]

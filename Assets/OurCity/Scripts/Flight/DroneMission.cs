@@ -15,6 +15,7 @@ namespace OurCity.Flight
         [SerializeField] FlightPhase phase;
         FlightPlan plan;
 
+        public bool IsPaused { get; private set; }
         public Transform Drone => drone;
         public Transform PadA => padA;
         public Transform PadB => padB;
@@ -22,6 +23,22 @@ namespace OurCity.Flight
         public float CruiseAltitude => plan == null ? Mathf.Max(padA.position.y, padB.position.y) + cruiseHeight : plan.CruiseAltitude;
 
         void Start() => RestartMission();
+
+        public void TogglePlayback()
+        {
+            if (phase == FlightPhase.LandedAtB)
+            {
+                RestartMission();
+                return;
+            }
+            IsPaused = !IsPaused;
+        }
+
+        public void ResetToStart()
+        {
+            RestartMission();
+            IsPaused = true;
+        }
 
         public void RestartMission()
         {
@@ -31,6 +48,7 @@ namespace OurCity.Flight
                 enabled = false;
                 return;
             }
+            IsPaused = false;
             plan = new FlightPlan(padA.position, padB.position, cruiseHeight,
                 horizontalSpeed, verticalSpeed, departureDelay);
             drone.position = plan.Position;
@@ -39,7 +57,7 @@ namespace OurCity.Flight
 
         void Update()
         {
-            if (plan == null) return;
+            if (plan == null || IsPaused) return;
             plan.Tick(Time.deltaTime);
             drone.position = plan.Position;
             phase = plan.Phase;

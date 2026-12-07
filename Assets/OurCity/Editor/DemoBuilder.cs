@@ -102,6 +102,9 @@ namespace OurCity.Editor
             SetReference(mission, "padB", b);
 
             var camera = new GameObject("Free Camera", typeof(Camera), typeof(AudioListener), typeof(FreeCamera)).GetComponent<Camera>();
+            var toolbar = mission.gameObject.AddComponent<OurCity.UI.SimulationToolbar>();
+            SetReference(toolbar, "mission", mission);
+            SetReference(toolbar, "view", camera.GetComponent<FreeCamera>());
             camera.tag = "MainCamera";
             camera.transform.position = new Vector3(28, 25, -34);
             camera.transform.LookAt(new Vector3(0, 3, 1));

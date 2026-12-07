@@ -9,7 +9,12 @@ The first milestone is one automatic, one-way flight across a synthetic neighbor
 3. Open `Assets/OurCity/Scenes/NeighborhoodDemo.unity`, then press **Play**. All assets and scene references are saved; no setup or generator run is needed.
 4. Watch the drone pause for 1.5 seconds, climb to 8 m above the higher pad, cross the 30 m gap at 4 m/s, and descend at 2 m/s. The default mission takes 17 seconds including the pause. Stop and start Play to reset to A.
 
-Use **WASD** to move horizontally relative to camera yaw, **Q / E** to move down / up, and **hold right mouse and drag** to look. Pitch is clamped. Releasing right mouse, losing focus, or leaving Play restores the prior cursor state. Camera speed is 12 m/s by default and uses unscaled time; the flight uses simulation time.
+| View | Camera controls |
+| --- | --- |
+| Free | A/D strafe, W/S rise and descend in world space, Q/E move backward and forward along the viewing direction. Hold the right mouse button and drag to look around. |
+| Top-down | W/S pan toward +Z/−Z and A/D toward −X/+X, at a fixed height. |
+
+Press **T** or use the third toolbar button to glide between the overhead map and the previous free-camera pose. The first button pauses or resumes the mission (Play after touchdown starts a fresh trip). **Reset** returns the drone to A and waits for Play. The camera stays usable while paused. The mission starts automatically on entering Play Mode.
 
 The demo is the only enabled desktop build scene. The original template sample scene and rendering/input settings are retained separately. Unused template AI Assistant, Inference and editor Pipeline packages were removed to avoid bundling ML shaders and tools into this milestone. No external asset downloads, account, map service, or scene wiring are needed beyond normal Unity package restoration.
 
@@ -41,7 +46,7 @@ To change endpoints, move the **Pad A / Pad B parent objects** before Play. The 
 
 Run **Window > General > Test Runner > EditMode > Run All**, then **PlayMode > Run All**. Tests cover unequal pad heights, phase geometry, several simulation step sizes, overshoot, serialized references, missing scripts/materials, clear route volume, an actual saved-scene flight, three simulation seconds stationary after landing, camera-transform independence and scene reload reset. Camera tests inject Input System keyboard/mouse events and simulate the focus callback; physical input and real OS focus changes remain interactive checks.
 
-Verified on **2026-12-07** using Unity 6000.4.4f1: **6/6 Edit Mode tests and 2/2 Play Mode tests passed**. The default saved-scene mission completes at B and resets on reload; the camera responds to input independently. The input test temporarily routes input to the hidden batch Game view and restores the original settings afterward.
+First-flight baseline, before the toolbar update, verified on **2026-12-07** using Unity 6000.4.4f1: **6/6 Edit Mode tests and 2/2 Play Mode tests passed**. The default saved-scene mission completes at B and resets on reload; the camera responds to input independently. The input test temporarily routes input to the hidden batch Game view and restores the original settings afterward.
 
 The **Windows x64 Development player build succeeded** and the player launched. The interactive visual check was stopped with Escape, so visual appearance, physical right-drag input and real OS focus transitions remain manual checks. The build is generated locally, not stored in Git.
 
