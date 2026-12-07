@@ -1,0 +1,6 @@
+{
+  "name": "OurCity.Runtime",
+  "rootNamespace": "OurCity",
+  "references": ["Unity.InputSystem"],
+  "autoReferenced": true
+}

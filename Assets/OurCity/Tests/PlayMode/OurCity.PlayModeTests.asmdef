@@ -1,0 +1,5 @@
+{
+  "name": "OurCity.PlayModeTests",
+  "references": ["OurCity.Runtime", "Unity.InputSystem"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

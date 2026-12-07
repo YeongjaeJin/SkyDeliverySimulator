@@ -1,0 +1,6 @@
+{
+  "name": "OurCity.Editor",
+  "rootNamespace": "OurCity.Editor",
+  "references": ["OurCity.Runtime"],
+  "includePlatforms": ["Editor"]
+}

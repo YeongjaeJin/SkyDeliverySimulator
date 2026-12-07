@@ -1,0 +1,6 @@
+{
+  "name": "OurCity.EditModeTests",
+  "references": ["OurCity.Runtime", "OurCity.Editor"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

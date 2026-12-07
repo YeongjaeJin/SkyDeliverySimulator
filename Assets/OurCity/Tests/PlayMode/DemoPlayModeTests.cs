@@ -1,0 +1,138 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using OurCity.CameraControl;
+using OurCity.Flight;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace OurCity.Tests
+{
+    public sealed class DemoPlayModeTests
+    {
+        [UnityTest]
+        public IEnumerator FreeCameraRespondsToInputAndRestoresCursor()
+        {
+            yield return SceneManager.LoadSceneAsync("NeighborhoodDemo");
+            var camera = Object.FindAnyObjectByType<FreeCamera>();
+            var previousBackgroundBehavior = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            bool previousRunInBackground = Application.runInBackground;
+            Application.runInBackground = true;
+#if UNITY_EDITOR
+            var previousEditorInputBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            // A hidden batch editor has no OS focus. Exercise the same focus callback as the player.
+            camera.SendMessage("OnApplicationFocus", true);
+            var initialLock = Cursor.lockState;
+            bool initialVisible = Cursor.visible;
+            try
+            {
+                Vector3 start = camera.transform.position;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.E));
+                yield return null;
+                yield return null;
+                Assert.That(Vector3.Distance(start, camera.transform.position), Is.GreaterThan(0.001f));
+                Assert.That(camera.transform.position.y, Is.GreaterThan(start.y));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                Quaternion rotation = camera.transform.rotation;
+                InputSystem.QueueStateEvent(mouse, new MouseState { delta = new Vector2(120, 35) }.WithButton(MouseButton.Right));
+                yield return null;
+                yield return null;
+                Assert.That(Quaternion.Angle(rotation, camera.transform.rotation), Is.GreaterThan(0.1f));
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                yield return null;
+                yield return null;
+                Assert.AreEqual(initialLock, Cursor.lockState);
+                Assert.AreEqual(initialVisible, Cursor.visible);
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right));
+                yield return null;
+                yield return null;
+                camera.SendMessage("OnApplicationFocus", false);
+                Assert.AreEqual(initialLock, Cursor.lockState);
+                Assert.AreEqual(initialVisible, Cursor.visible);
+                camera.enabled = false;
+                Assert.AreEqual(initialLock, Cursor.lockState);
+            }
+            finally
+            {
+                camera.enabled = false;
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.settings.backgroundBehavior = previousBackgroundBehavior;
+                Application.runInBackground = previousRunInBackground;
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode = previousEditorInputBehavior;
+#endif
+                Cursor.lockState = initialLock;
+                Cursor.visible = initialVisible;
+            }
+        }
+
+        [UnityTearDown]
+        public IEnumerator Cleanup()
+        {
+            Time.timeScale = 1;
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator SavedSceneFliesOnceAndReloadResetsMission()
+        {
+            yield return SceneManager.LoadSceneAsync("NeighborhoodDemo");
+            var mission = Object.FindAnyObjectByType<DroneMission>();
+            Assert.NotNull(mission);
+            Assert.That(mission.Phase, Is.EqualTo(FlightPhase.GroundedAtA));
+            Assert.That(Vector3.Distance(mission.Drone.position, mission.PadA.position), Is.LessThan(0.001f));
+            var camera = Object.FindAnyObjectByType<FreeCamera>();
+            Assert.NotNull(camera);
+            var phases = new List<FlightPhase> { mission.Phase };
+            Time.timeScale = 5;
+            float deadline = Time.realtimeSinceStartup + 15;
+            bool movedCamera = false;
+            while (mission.Phase != FlightPhase.LandedAtB && Time.realtimeSinceStartup < deadline)
+            {
+                if (phases[phases.Count - 1] != mission.Phase) phases.Add(mission.Phase);
+                var p = mission.Drone.position;
+                if (mission.Phase == FlightPhase.TakingOff)
+                {
+                    Assert.That(p.x, Is.EqualTo(mission.PadA.position.x));
+                    Assert.That(p.z, Is.EqualTo(mission.PadA.position.z));
+                }
+                if (mission.Phase == FlightPhase.Cruising)
+                {
+                    Assert.That(p.y, Is.EqualTo(mission.CruiseAltitude).Within(0.001f));
+                    camera.transform.SetPositionAndRotation(new Vector3(0, 30, -30), Quaternion.Euler(40, 0, 0));
+                    movedCamera = true;
+                }
+                if (mission.Phase == FlightPhase.Landing)
+                {
+                    Assert.That(p.x, Is.EqualTo(mission.PadB.position.x));
+                    Assert.That(p.z, Is.EqualTo(mission.PadB.position.z));
+                }
+                yield return null;
+            }
+            phases.Add(mission.Phase);
+            CollectionAssert.AreEqual(new[] { FlightPhase.GroundedAtA, FlightPhase.TakingOff,
+                FlightPhase.Cruising, FlightPhase.Landing, FlightPhase.LandedAtB }, phases);
+            Assert.IsTrue(movedCamera);
+            Vector3 landed = mission.Drone.position;
+            Assert.That(Vector3.Distance(landed, mission.PadB.position), Is.LessThan(0.05f));
+            camera.transform.position += Vector3.right * 10;
+            yield return new WaitForSeconds(3);
+            Assert.AreEqual(landed, mission.Drone.position);
+            Time.timeScale = 1;
+            yield return SceneManager.LoadSceneAsync("NeighborhoodDemo");
+            mission = Object.FindAnyObjectByType<DroneMission>();
+            Assert.That(mission.Phase, Is.EqualTo(FlightPhase.GroundedAtA));
+            Assert.That(Vector3.Distance(mission.Drone.position, mission.PadA.position), Is.LessThan(0.001f));
+            LogAssert.NoUnexpectedReceived();
+        }
+    }
+}
