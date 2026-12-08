@@ -47,6 +47,7 @@ namespace OurCity.UI
             playLabel = MakeButton(rect, font, "Pause", 80, mission.TogglePlayback);
             MakeButton(rect, font, "Reset", 80, mission.ResetToStart);
             viewLabel = MakeButton(rect, font, "Top-down (T)", 124, view.ToggleView);
+            MakeButton(rect, font, "Saved Maps", 110, Maps.CityWorkspace.Launch);
         }
 
         static Text MakeButton(Transform row, Font font, string title, float width,

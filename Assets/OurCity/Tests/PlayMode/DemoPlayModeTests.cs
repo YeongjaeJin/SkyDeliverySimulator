@@ -78,6 +78,67 @@ namespace OurCity.Tests
         }
 
         [UnityTest]
+        public IEnumerator CityCameraFramesExtentAndRemembersPanAndZoom()
+        {
+            yield return SceneManager.LoadSceneAsync("NeighborhoodDemo");
+            OurCity.Maps.CityWorkspace.Launch();
+            yield return null;
+            var workspace = Object.FindAnyObjectByType<OurCity.Maps.CityWorkspace>();
+            var lens = workspace.GetComponentInChildren<Camera>();
+            var camera = lens.GetComponent<FreeCamera>();
+            camera.enabled = true;
+            camera.FrameCity(500, new Bounds(Vector3.zero, new Vector3(1000, 60, 1000)));
+            camera.SendMessage("OnApplicationFocus", true);
+            Assert.IsTrue(camera.IsTopDown && lens.orthographic);
+            Vector3 east = lens.WorldToViewportPoint(Vector3.right * 500);
+            Assert.That(east.x, Is.InRange(0.5f, 1f));
+            float size = lens.orthographicSize;
+            var start = camera.transform.position;
+            var background = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            var editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                camera.OverlayPixels = new Rect();
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(Screen.width - 2, 2), scroll = Vector2.up * 120 });
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                Assert.Less(lens.orthographicSize, size);
+                Assert.Greater(camera.transform.position.x, start.x);
+                var overhead = camera.transform.position;
+                for (int i = 0; i < 3; i++)
+                {
+                    camera.ToggleView();
+                    Assert.IsFalse(lens.orthographic);
+                    Assert.Greater(Quaternion.Angle(camera.transform.rotation, Quaternion.Euler(90, 0, 0)), 1f);
+                    camera.ToggleView();
+                    Assert.AreEqual(overhead, camera.transform.position);
+                    Assert.IsTrue(lens.orthographic);
+                }
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.settings.backgroundBehavior = background;
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
+#endif
+                Object.Destroy(workspace.gameObject);
+            }
+            yield return null;
+            Assert.NotNull(Object.FindAnyObjectByType<DroneMission>());
+        }
+
+        [UnityTest]
         public IEnumerator PausedFlightAllowsCameraTransitionsAndReset()
         {
             yield return SceneManager.LoadSceneAsync("NeighborhoodDemo");

@@ -21,6 +21,35 @@ namespace OurCity.CameraControl
         CursorLockMode previousLock;
         bool previousVisible;
 
+        Camera cityCamera;
+        Pose cityOverhead;
+        float cityRadius;
+        public Rect OverlayPixels { get; set; }
+
+        public void FrameCity(float radius, Bounds bounds)
+        {
+            cityCamera = GetComponent<Camera>();
+            cityRadius = radius;
+            float span = Mathf.Max(radius, bounds.size.y);
+            movementSpeed = radius * 0.65f;
+            cityCamera.farClipPlane = span * 15;
+            float altitude = bounds.max.y + span * 2;
+            cityCamera.orthographicSize = radius * 1.1f / Mathf.Min(1, cityCamera.aspect);
+            cityOverhead = new Pose(new Vector3(0, altitude, 0), Quaternion.Euler(90, 0, 0));
+            Vector3 eye = new Vector3(radius * 0.65f, bounds.max.y + radius * 0.8f, -radius);
+            savedFreePose = new Pose(eye, Quaternion.LookRotation(bounds.center - eye));
+            SetCityPose(cityOverhead, true);
+        }
+
+        void SetCityPose(Pose pose, bool overhead)
+        {
+            IsTopDown = cityCamera.orthographic = overhead;
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
+            yaw = pose.rotation.eulerAngles.y;
+            pitch = Mathf.DeltaAngle(0, pose.rotation.eulerAngles.x);
+            blend = 1;
+        }
+
         void OnEnable()
         {
             focused = Application.isFocused;
@@ -43,8 +72,21 @@ namespace OurCity.CameraControl
             }
 
             var mouse = Mouse.current;
+            bool overPanel = false;
+            if (mouse != null && cityCamera != null)
+            {
+                Vector2 pixel = mouse.position.ReadValue();
+                overPanel = OverlayPixels.Contains(new Vector2(pixel.x, Screen.height - pixel.y));
+                if (IsTopDown && !overPanel)
+                {
+                    float wheel = mouse.scroll.ReadValue().y;
+                    if (wheel != 0) cityCamera.orthographicSize = Mathf.Clamp(
+                        cityCamera.orthographicSize * (wheel > 0 ? 0.85f : 1.18f), 5,
+                        cityRadius * 3 / Mathf.Min(1, cityCamera.aspect));
+                }
+            }
             if (mouse != null && mouse.rightButton.wasPressedThisFrame)
-                dragBlocked = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                dragBlocked = overPanel || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
             bool wantsLook = !IsTopDown && !dragBlocked && mouse != null && mouse.rightButton.isPressed;
             if (wantsLook && !looking)
             {
@@ -77,6 +119,13 @@ namespace OurCity.CameraControl
         public void ToggleView()
         {
             ReleaseCursor();
+            if (cityCamera != null)
+            {
+                var current = new Pose(transform.position, transform.rotation);
+                if (IsTopDown) { cityOverhead = current; SetCityPose(savedFreePose, false); }
+                else { savedFreePose = current; SetCityPose(cityOverhead, true); }
+                return;
+            }
             fromPose = new Pose(transform.position, transform.rotation);
             if (!IsTopDown)
             {
