@@ -207,9 +207,9 @@ namespace OurCity.Editor
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
-                locationPathName = "Builds/Windows/SkyDeliverySimulator.exe",
+                locationPathName = "Builds/Windows-x64/SkyDeliverySimulator.exe",
                 target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.Development
+                options = BuildOptions.None
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException($"Desktop build failed: {report.summary.result}");

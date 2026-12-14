@@ -9,7 +9,7 @@ namespace OurCity.Maps
     [Serializable]
     public sealed class LayerSource
     {
-        public string name = "", url = "", fileName = "", referenceDate = "unknown", imported, attribution = "";
+        public string name = "", url = "", fileName = "", referenceDate = "unknown", imported, attribution = "", retrieved;
 
         public void Validate(string layer)
         {
@@ -30,6 +30,8 @@ namespace OurCity.Maps
         public string centerLabel = "", crs = "EPSG:5179", axes = "X east, Y up, Z north; meters";
         public double east, north, elevationReference;
         public int radius = 500, buildings, unknownHeights;
+        public int skippedBuildings, outsideBuildings;
+        public string importSettings, elevationCoverage, mapReference;
         public LayerSource footprints = new LayerSource(), elevation = new LayerSource();
 
         internal static void CheckDate(string value, string label)
@@ -89,5 +91,7 @@ namespace OurCity.Maps
     public sealed class CityModel
     {
         public readonly MapSurface terrain = new MapSurface(), buildings = new MapSurface();
+        internal readonly List<RoofFootprint> clearance = new List<RoofFootprint>();
+        internal bool legacyClearance;
     }
 }

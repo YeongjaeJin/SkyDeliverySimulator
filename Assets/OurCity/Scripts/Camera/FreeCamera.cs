@@ -25,6 +25,17 @@ namespace OurCity.CameraControl
         Pose cityOverhead;
         float cityRadius;
         public Rect OverlayPixels { get; set; }
+        public System.Func<Vector2, bool> BlocksPointer { get; set; }
+        public bool KeyboardCaptured { get; set; }
+        public bool ViewLocked { get; set; }
+
+        public void FocusCity(Vector3 target)
+        {
+            if (cityCamera == null) return;
+            transform.position = IsTopDown
+                ? new Vector3(target.x, transform.position.y, target.z)
+                : target - transform.forward * Mathf.Max(25, cityRadius * 0.25f);
+        }
 
         public void FrameCity(float radius, Bounds bounds)
         {
@@ -61,7 +72,7 @@ namespace OurCity.CameraControl
         {
             if (!focused) { ReleaseCursor(); return; }
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.tKey.wasPressedThisFrame) ToggleView();
+            if (!KeyboardCaptured && keyboard != null && keyboard.tKey.wasPressedThisFrame) ToggleView();
             if (blend < 1)
             {
                 blend = Mathf.MoveTowards(blend, 1, Time.unscaledDeltaTime / Mathf.Max(0.01f, transitionSeconds));
@@ -76,7 +87,8 @@ namespace OurCity.CameraControl
             if (mouse != null && cityCamera != null)
             {
                 Vector2 pixel = mouse.position.ReadValue();
-                overPanel = OverlayPixels.Contains(new Vector2(pixel.x, Screen.height - pixel.y));
+                var guiPixel = new Vector2(pixel.x, Screen.height - pixel.y);
+                overPanel = OverlayPixels.Contains(guiPixel) || (BlocksPointer?.Invoke(guiPixel) ?? false);
                 if (IsTopDown && !overPanel)
                 {
                     float wheel = mouse.scroll.ReadValue().y;
@@ -86,7 +98,8 @@ namespace OurCity.CameraControl
                 }
             }
             if (mouse != null && mouse.rightButton.wasPressedThisFrame)
-                dragBlocked = overPanel || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
+                dragBlocked = cityCamera != null && BlocksPointer != null ? overPanel :
+                    overPanel || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
             bool wantsLook = !IsTopDown && !dragBlocked && mouse != null && mouse.rightButton.isPressed;
             if (wantsLook && !looking)
             {
@@ -106,7 +119,7 @@ namespace OurCity.CameraControl
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0);
             }
 
-            if (keyboard == null) return;
+            if (keyboard == null || KeyboardCaptured) return;
             float x = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
             float vertical = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
             float depth = (keyboard.eKey.isPressed ? 1 : 0) - (keyboard.qKey.isPressed ? 1 : 0);
@@ -118,6 +131,7 @@ namespace OurCity.CameraControl
 
         public void ToggleView()
         {
+            if (ViewLocked) return;
             ReleaseCursor();
             if (cityCamera != null)
             {

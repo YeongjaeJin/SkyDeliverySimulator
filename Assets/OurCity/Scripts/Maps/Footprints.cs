@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using UnityEngine;
 
 namespace OurCity.Maps
 {
@@ -140,11 +141,14 @@ namespace OurCity.Maps
         }
 
         // Horizontal slabs paired by the even-odd rule cover concavities and courtyards.
-        static void Extrude(Polygon polygon, double height, MapRecord m, ElevationGrid grid, MapSurface mesh)
+        static void Extrude(Polygon polygon, double height, bool estimated, MapRecord m, ElevationGrid grid, CityModel model)
         {
             double Ground(Point p) => grid.Sample(m.east+p.x,m.north+p.z)-m.elevationReference;
             var edges = polygon.Edges.ToArray();
             float roof = (float)(edges.Max(e => Ground(e.a))+height);
+            model.clearance.Add(new RoofFootprint(polygon.rings.Select(ring =>
+                ring.Select(p => new Vector2((float)p.x, (float)p.z)).ToArray()).ToArray(), roof, estimated));
+            var mesh = model.buildings;
             foreach (var e in edges)
             {
                 int a = mesh.Point((float)e.a.x,(float)Ground(e.a),(float)e.a.z);
@@ -208,7 +212,7 @@ namespace OurCity.Maps
             }
         }
 
-        public static void Read(string path, MapRecord map, ElevationGrid grid, MapSurface mesh)
+        public static void Read(string path, MapRecord map, ElevationGrid grid, CityModel model)
         {
             using var reader = new StreamReader(path, new UTF8Encoding(false,true),false);
             string line = reader.ReadLine();
@@ -233,14 +237,23 @@ namespace OurCity.Maps
                     bool unknown = values[h].Equals("unknown",StringComparison.OrdinalIgnoreCase);
                     double height = unknown ? 10 : MapNumbers.Parse(values[h],"height_m");
                     if (height <= 0 || height > 10000) throw new InvalidDataException("Use a positive height in meters or 'unknown'.");
-                    var parts = new Wkt(values[wkt],map).Read();
-                    if (parts.SelectMany(p => p.rings[0]).Any(p => p.x*p.x+p.z*p.z > (double)map.radius*map.radius)) continue;
-                    foreach (var part in parts) Extrude(part,height,map,grid,mesh);
-                    map.buildings++;
-                    if (unknown) map.unknownHeights++;
+                    Add(values[wkt], height, unknown, map, grid, model);
                 }
                 catch (InvalidDataException ex) { throw new InvalidDataException($"Building CSV row {row}: {ex.Message}",ex); }
             }
+        }
+
+        internal static void Add(string wkt, double height, bool unknown, MapRecord map, ElevationGrid grid, CityModel model)
+        {
+            var parts = new Wkt(wkt, map).Read();
+            if (parts.SelectMany(p => p.rings[0]).Any(p => p.x*p.x+p.z*p.z > (double)map.radius*map.radius))
+            {
+                map.outsideBuildings++;
+                return;
+            }
+            foreach (var part in parts) Extrude(part, height, unknown, map, grid, model);
+            map.buildings++;
+            if (unknown) map.unknownHeights++;
         }
     }
 }

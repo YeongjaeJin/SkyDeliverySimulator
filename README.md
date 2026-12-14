@@ -1,10 +1,10 @@
 # Our City Delivery Drone Simulator
 
-The first milestone is one automatic, one-way flight across a synthetic neighborhood: a drone waits on blue pad A, takes off vertically, cruises to orange pad B, lands vertically, and stays there. A free camera works independently throughout the mission.
+The Windows player opens the saved-map library. Pick a Korean address or point on the online map, import local city files, or open a saved snapshot. Place flight points and dispatch groups of drones on looping routes. The original one-way flight across the synthetic neighborhood remains available in the Unity Editor.
 
 ## Open and play
 
-1. Add this repository's root folder in Unity Hub and open it with **Unity 6000.4.4f1** (revision `360f97ecca93`). This is the exact editor version of the existing project, retained rather than migrated. The project uses **URP 17.4.0** and **Input System 1.19.0**, with both input backends enabled. Flight controls and the demo toolbar use the Input System. The runtime map form uses IMGUI keyboard and pointer events.
+1. Add this repository's root folder in Unity Hub and open it with **Unity 6000.4.4f1** (revision `360f97ecca93`). This was the installed project editor with Windows standalone support. Unity 6.7 LTS was unavailable in the build environment. The project uses **URP 17.4.0**, **Input System 1.19.0** and **Input System Package (New)**. The map workspace uses UI Toolkit and the demo toolbar uses uGUI with `InputSystemUIInputModule`.
 2. Allow Unity to restore the packages and import the assets.
 3. Open `Assets/OurCity/Scenes/NeighborhoodDemo.unity`, then press **Play**. All assets and scene references are saved; no setup or generator run is needed.
 4. Watch the drone pause for 1.5 seconds, climb to 8 m above the higher pad, cross the 30 m gap at 4 m/s, and descend at 2 m/s. The default mission takes 17 seconds including the pause. Stop and start Play to reset to A.
@@ -20,23 +20,46 @@ The demo is the only enabled desktop build scene. The original template sample s
 
 ## City maps in the Windows app
 
+### Windows 온라인 지도 수동 테스트
+
+탐색기에서 `Builds/Windows-x64/SkyDeliverySimulator.exe`를 실행합니다. 다른 PC로 옮길 때는 `Windows-x64` 폴더 전체를 복사합니다. Windows 로그는 `%USERPROFILE%\AppData\LocalLow\DefaultCompany\SkyDeliverySimulator\Player.log`에 있습니다.
+
+1. **Saved Maps → Settings → Map Providers**에서 Geoapify 프로젝트의 **Forward Geocoding / Map Tiles** 키와 VWorld **GIS건물통합WFS조회** 서비스에 접근할 수 있는 키를 입력합니다. Geoapify 키는 브라우저 출처 헤더 없이 요청하는 Windows 앱에서 사용할 수 있어야 합니다. VWorld 키에 등록 도메인이 필요한 경우 발급 시 등록한 값 그대로 **VWorld registered domain**에 넣고 **Save Settings**를 누릅니다. 키는 현재 Windows 사용자의 Unity PlayerPrefs에 로컬로 저장됩니다. [Geoapify 설정](https://myprojects.geoapify.com/) · [VWorld 서비스 안내](https://www.vworld.kr/dtna/dtna_apiSvcFc_s001.do?apiNum=76)
+2. **Create Map → Online Map**에서 `서울특별시 중구 세종대로 110`처럼 도로명과 건물 번호를 입력하고 **Search Address**를 누릅니다. 결과에서 주소를 고르면 핀과 반경이 표시되는지 확인합니다. 다른 위치를 클릭해 핀을 옮기고, 드래그와 줌이 위치 선택과 구분되는지도 확인합니다.
+3. **Generate Preview**를 눌러 지형, 건물, 중심·반경, 건물 수, 추정 높이, 제외 건물 수, 표고 범위 및 출처를 확인합니다. 사용자 지도 날짜와 출처 날짜, 조회 시각을 구분해 표시하는지도 확인합니다. **Save Map** 후 목록에서 **Open**을 누릅니다. 새 지도에 비행점·드론이 없고 탑다운 및 자유 카메라를 전환할 수 있어야 합니다.
+4. **Add Flight Point**로 건물 밖에 두 점을 놓고 `Bakery`와 `School`로 이름을 적용합니다. Bakery의 목적을 S로 바꾸고 **Add Group**에서 `Bakery, School, Bakery` 경로를 설정합니다. **Play**로 비행을 확인하고 **Menu → Save Flight Points and Exit**를 누릅니다. 앱을 종료하고 네트워크를 끈 뒤 다시 열어 지도와 저장한 경로를 확인합니다.
+5. 온라인 미리보기 생성 중 **Cancel**을 누르거나 네트워크 연결을 끊어 실패 메시지를 확인합니다. 목록에 미완성 지도가 생기지 않아야 합니다. 연결을 복구하고 같은 핀에서 다시 생성한 지도는 이전 저장본과 별도로 표시되어야 합니다. **Create Map → Import Local Files**로 기존 CSV/ASC 가져오기도 확인합니다.
+
+| 확인 항목 | 결과 / 메모 |
+| --- | --- |
+| 주소 후보와 지도 클릭 | |
+| 지형·건물과 3D 미리보기 | |
+| 드론 경로와 오프라인 재열기 | |
+| 실패·취소 후 재시도 / 로컬 파일 가져오기 | |
+
+### Online data contract
+
+- Geoapify address search applies the South Korea country filter. Geoapify OSM Bright raster tiles are for pin placement. The app credits Geoapify, OpenMapTiles and OpenStreetMap on the 2D view. [Search API](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/) · [Tile API and attribution](https://apidocs.geoapify.com/docs/maps/map-tiles/)
+- The official VWorld GIS Building WFS uses `/ned/wfs/getBldgisSpceWFS`, `dt_d010`, `ag_geom`, and `hg` in meters. The EPSG:4326 bounding box is latitude/longitude and the documented GML2 geometry uses longitude/latitude. The service documents a 1,000-feature response limit. The app compares `resultType=hits` with the returned count, subdivides capped bounding boxes, and stops if it cannot establish coverage. The document gives no offset pagination for this operation. [VWorld WFS contract](https://www.vworld.kr/dtna/dtna_apiSvcFc_s001.do?apiNum=76) · [MOLIT dataset and license](https://www.data.go.kr/data/15123970/openapi.do)
+- Mapzen Terrarium z14 supplies raw elevation pixels from AWS. The app uses adjacent tiles for bilinear interpolation onto a 10 m EPSG:5179 grid. The underlying dataset resolution varies by location. Missing tiles or pixels stop generation. The disk reuses the existing terrain mesh and building extrusion. [Mapzen on AWS](https://registry.opendata.aws/terrain-tiles/) · [Terrarium format](https://github.com/tilezen/joerd/blob/master/docs/formats.md)
+- Provider data is fetched at preview time. Source dates stay **unknown** when absent from responses. Saved snapshots contain processed geometry and map-local flight data. Keep source attribution when sharing snapshots under the applicable dataset terms. The map reference tiles and credentials are absent from the snapshots.
+
 ### Windows 수동 인수 테스트
 
 이 PC의 프로젝트 루트는 `C:\Users\yjjin\SkyDeliverySimulator`입니다. Unity Hub에서 이 폴더를 열고 `Assets/OurCity/Scenes/NeighborhoodDemo.unity`를 실행합니다. 앱 재시작 검사는 같은 프로젝트로 빌드한 Windows 플레이어에서 진행합니다.
 
-1. 두 샘플 입력을 임시 폴더에 복사합니다. **Saved Maps → Create Map**에서 샘플 버튼으로 중심과 출처를 채운 뒤 복사한 CSV와 ASC를 선택합니다. 파일 변경 시 출처 입력란을 다시 확인합니다. 이름은 `우리동네123`, 날짜는 `2026-12-08`, 반경은 500 m로 지정합니다.
-2. **Review map → Back**에서 초안 값이 유지되는지 확인합니다. 저장하지 않고 목록으로 나가 새 지도가 없는지 확인한 뒤 같은 값으로 다시 작성하고 **Confirm and Create**를 누릅니다.
-3. 지도 상세에서 중심 E 1000000 / N 2000000, 중심 표고 100 m, 건물 3개, 높이 미상 1개와 두 출처를 확인합니다. 아래 표의 건물 간 거리와 안뜰을 대조하고, WASD·휠·T·우클릭 드래그로 두 시점을 왕복합니다.
-4. 비교용 지도를 하나 더 만듭니다. 플레이어를 완전히 종료하고 임시 입력 파일 두 개를 다른 폴더로 옮긴 뒤 재실행합니다. 첫 지도를 열고 이름을 바꾼 다음 날짜·중심·반경·출처와 형상이 그대로인지 확인합니다.
-5. 새 초안에서 WKT가 잘못된 CSV 사본으로 생성을 시도합니다. 정상 CSV로 복구한 뒤 샘플 DEM으로 반경 2,000 m를 선택해 범위 부족도 확인합니다. 각각 오류가 표시되고 초안이 유지되며 저장 목록에 실패 항목이 생기지 않아야 합니다.
-6. 첫 지도 삭제를 취소한 뒤 다시 삭제하고 확정합니다. 비교용 지도는 열리고 옮겨 둔 입력 파일도 남아 있어야 합니다. **Return to flight**로 돌아가 드론이 B에 착륙하는지 확인합니다.
+1. 이 버전의 Windows 플레이어를 빌드·실행합니다. **Saved Maps**가 먼저 열리는지 확인하고 **Exit App**을 누릅니다. 다시 실행해 **Create Map → Import Local Files**에서 샘플을 가져옵니다. 새 지도에서 점·그룹·드론이 비어 있고 **Menu → Map Details**에 기존 메타데이터가 표시되어야 합니다.
+2. 자유 시점에서 **Add Flight Point**를 누릅니다. 강조 표시가 유지되고 위에서 보는 시점으로 고정되며 WASD와 휠은 동작해야 합니다. 지도 바깥, 툴바, 기존 마커 위를 클릭해도 점이 추가되지 않는지 확인합니다. 점 두 개를 배치하고 도구를 끕니다. 검색에 이름 일부를 대소문자를 바꿔 입력한 뒤 결과를 선택하면 현재 시점 모드로 해당 점에 초점을 맞춰야 합니다.
+3. 지붕 경계값은 `ground.asc`의 사본에서 13개 데이터 행의 표고를 모두 100으로 바꿔 가져오면 확인할 수 있습니다. 서쪽 홀 안에 점을 놓고 고도 21 m에서 **Blocked**, 22 m에서 **Active**인지 확인합니다. 동쪽 건물의 안뜰 중앙은 0 m에서 활성 상태여야 합니다. 형상이 겹치는 곳은 가장 높은 지붕을 기준으로 확인합니다.
+4. 지붕 밖 두 점을 `Bakery`와 `School`로 지정하고 **Apply Name**으로 적용합니다. `school` 같은 중복 이름과 열린 경로 `Bakery, School`이 거절되어야 합니다. Bakery를 S로 바꾸고 그룹의 드론 수를 3, 경로를 `Bakery, School, Bakery`로 설정합니다. **Play** 후 툴바 시각 0·5·10초에 한 대씩 출발하고 반복 순회하는지 확인합니다.
+5. **Pause**에서 드론과 시간이 멈추고, 재생하면 같은 위치와 시간에서 이어져야 합니다. 실행·일시정지 중에는 검색과 카메라를 사용해 보고 **Reset** 후 드론은 사라지되 설정은 유지되는지 확인합니다. **Menu → Save Flight Points and Exit** 후 플레이어를 다시 열어 같은 지도에서 점·그룹·경로가 복원되고 드론은 아직 없는지 확인합니다.
 
-Launch the Windows player or play the NeighborhoodDemo scene, then choose **Saved Maps** on the flight toolbar. **Return to flight** takes you back to the same demo. For a first import:
+Launch the Windows player to open **Saved Maps**. In the Unity Editor, open NeighborhoodDemo and choose **Saved Maps** from the demo toolbar. For a first import:
 
-1. Choose **Create Map → Use synthetic sample files and center**. This selects the two files shipped in `Assets/StreamingAssets/SyntheticCity/` and fills their provenance. In a player, these files are under `SkyDeliverySimulator_Data/StreamingAssets/SyntheticCity/`.
+1. Choose **Create Map → Import Local Files → Use synthetic sample files and center**. This selects the two files shipped in `Assets/StreamingAssets/SyntheticCity/` and fills their provenance. In a player, these files are under `SkyDeliverySimulator_Data/StreamingAssets/SyntheticCity/`.
 2. Enter `우리동네123`, set the creation date to `2026-12-08`, and keep the 500 m radius. The default creation date for a new draft is the computer's local date.
 3. Choose **Review map**. Check the file names, center, radius and both source records. **Back** returns to the draft. **Confirm and Create** generates the terrain and buildings and saves the map. An import error returns you to the filled draft.
-4. The map opens facing north from above. Use **WASD** to pan and the **mouse wheel** to zoom over the map. **T** or the view button switches to perspective. Use **A/D** to strafe, **W/S** to rise/descend, **Q/E** to move backward/forward and **right-drag** to look. Switching back recalls the previous pose in each mode. **Map details** displays the elevation reference and layer metadata.
+4. The map opens facing north from above. Use **WASD** to pan and the **mouse wheel** to zoom over the map. **T** or the view button switches to perspective. Use **A/D** to strafe, **W/S** to rise/descend, **Q/E** to move backward/forward and **right-drag** to look. Switching back recalls the previous pose in each mode. **Menu → Map Details** displays the elevation reference and layer metadata.
 5. In **Saved Maps**, use **Open**, **Rename** or **Delete**. Only the display name is editable. Deletion asks for confirmation and identifies the map by name.
 
 ### Prepare local files in QGIS
@@ -64,7 +87,9 @@ The importer keeps an entire building when every exterior vertex of every part i
 
 ### Local map storage
 
-Each map has a generated ID and a folder under `Application.persistentDataPath/CityMaps`. With the current Windows project settings this is `%USERPROFILE%/AppData/LocalLow/DefaultCompany/SkyDeliverySimulator/CityMaps/<id>/`. The JSON manifest holds the two provenance records, coordinates, transform, center elevation reference and counts. The binary mesh holds the generated surface and volumes, so you can move or remove the original inputs and reopen the map after restarting. Creation publishes a completed temporary directory in one move. Rename atomically replaces the manifest. Delete removes the selected ID's generated files. Imported maps are for observation; the first flight runs in its original neighborhood.
+Each map has a generated ID and a folder under `Application.persistentDataPath/CityMaps`. With the current Windows project settings this is `%USERPROFILE%/AppData/LocalLow/DefaultCompany/SkyDeliverySimulator/CityMaps/<id>/`. The JSON manifest holds provenance, coordinates, transform, center elevation reference and counts. The binary mesh holds terrain and buildings, so the map can reopen after moving the original inputs. New maps also retain footprint rings and estimated-roof flags. Older maps use their saved roof triangles for clearance and can report estimated heights at map level.
+
+**Menu → Save Flight Points and Exit** atomically saves `flight.json` with the point and group definitions. Routes store point IDs and display the current names. A map without this file starts with no points. A run schedules one drone per group immediately, then one every five simulated seconds. Drones fly directly between stops at 20 m/s and repeat the loop. Point clearance applies at the stops. Delete removes the selected map's generated files, including its saved flight definitions.
 
 ## Files and conventions
 
@@ -88,7 +113,7 @@ The building root is its base center. `BuildingDimensions` scales and offsets th
 
 To change endpoints, move the **Pad A / Pad B parent objects** before Play. The mission stores their anchor Transforms as serialized data and snapshots their positions on start. Set **Cruise Height**, **Horizontal Speed**, **Vertical Speed** and **Departure Delay** on **Preset Mission**. Set movement speed and look sensitivity on **Free Camera**. Select the mission in Scene view to see its route gizmo. Avoid zero/negative speeds. Moving a pad during flight does not retarget a running mission.
 
-`FlightPlan` owns the five explicit phases and clamps each leg to its target, carrying remaining time across phase boundaries. `DroneMission` supplies scene inputs and writes the vehicle position. `FreeCamera` has no mission reference. Later route editors can supply anchor positions without changing the vehicle prefab. Fleet scheduling, repeat trips, birds and performance benchmarks are deferred.
+`FlightPlan` owns the demo's five phases and clamps each leg to its target, carrying remaining time across phase boundaries. `DroneMission` supplies scene inputs and writes the demo vehicle position. The map simulator instantiates the same drone visual for each scheduled departure. `FreeCamera` has no mission reference.
 
 ## Verification and developer commands
 
@@ -109,7 +134,7 @@ New-Item -ItemType Directory -Path Logs,TestResults -Force | Out-Null
 & $editor -batchmode -projectPath $project -executeMethod OurCity.Editor.DemoBuilder.BuildWindows -quit -logFile "$project/Logs/build.log"
 ```
 
-Run one editor process at a time. On Windows, launching a GUI executable with `&` returns immediately; wait for that Unity process to exit (or use `Start-Process -Wait`) before the next command. Test runs intentionally omit `-quit`, allowing the test runner to finish and exit itself. Build output goes to ignored `Builds/Windows/`. Logs and XML test output are local and ignored.
+Run one editor process at a time. On Windows, wait for Unity to exit before the next command. Test runs omit `-quit` so the test runner can finish and exit itself. Build output goes to ignored `Builds/Windows-x64/`. Logs and XML test output are local and ignored.
 
 **Our City > Rebuild Demo Assets** regenerates the included scene, three prefabs and named materials with the defaults above. It replaces those generated assets, so save custom scene/prefab changes elsewhere first. It never runs on import. For a batch rebuild, use `-executeMethod OurCity.Editor.DemoBuilder.Generate -quit`.
 

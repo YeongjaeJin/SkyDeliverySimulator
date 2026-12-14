@@ -11,6 +11,9 @@ namespace OurCity.Maps
         float[] samples;
         static string[] Tokens(string s) => s.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
 
+        internal static ElevationGrid FromSamples(double west, double south, double cell, int size, float[] samples) =>
+            new ElevationGrid { width = size, height = size, west = west, south = south, cell = cell, samples = samples };
+
         public static ElevationGrid Read(string path)
         {
             var grid = new ElevationGrid();

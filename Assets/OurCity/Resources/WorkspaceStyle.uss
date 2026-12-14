@@ -1,0 +1,22 @@
+.workspace { flex-grow: 1; color: rgb(231, 240, 241); font-size: 15px; }
+.screen { align-self: center; width: 760px; max-width: 96%; margin: 16px 0; flex-shrink: 1; }
+.surface { background-color: rgba(22, 39, 47, 0.98); padding: 12px; border-radius: 5px; }
+.row { flex-direction: row; align-items: center; }
+.wrap { flex-wrap: wrap; }
+.title { font-size: 24px; -unity-font-style: bold; margin-bottom: 10px; }
+.section { font-size: 17px; -unity-font-style: bold; color: rgb(152, 222, 200); margin-top: 8px; }
+.copy { white-space: normal; margin-top: 3px; margin-bottom: 4px; }
+.error { color: rgb(255, 194, 151); }
+.field { margin: 5px 3px; }
+.field .unity-base-field__label { color: rgb(231, 240, 241); min-width: 132px; }
+.field .unity-base-text-field__input { background-color: rgb(13, 25, 32); color: rgb(236, 246, 248); }
+.control { background-color: rgb(43, 67, 76); color: rgb(236, 246, 248); min-height: 30px; padding: 0 8px; margin: 3px; white-space: normal; }
+.control:hover { background-color: rgb(57, 87, 96); }
+.control.pressed { background-color: rgb(21, 99, 83); color: rgb(230, 255, 242); }
+.toolbar { width: 100%; flex-wrap: wrap; }
+.toolbar .field { width: 205px; }
+.marker { position: absolute; width: 31px; height: 28px; min-height: 0; margin: 0; padding: 0; -unity-font-style: bold; color: rgb(10, 24, 25); background-color: rgb(149, 225, 199); }
+.marker:hover { background-color: rgb(197, 245, 228); }
+.marker.marker-blocked { background-color: rgb(246, 151, 114); }
+.marker.marker-disabled { background-color: rgb(149, 159, 166); }
+.marker-selected { border-width: 2px; border-color: white; }

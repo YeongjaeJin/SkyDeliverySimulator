@@ -25,7 +25,7 @@ namespace OurCity.Maps
             var model = new CityModel();
             grid.Mesh(map, model.terrain);
             map.buildings = map.unknownHeights = 0;
-            Footprints.Read(csv, map, grid, model.buildings);
+            Footprints.Read(csv, map, grid, model);
             return model;
         }
     }
@@ -33,8 +33,8 @@ namespace OurCity.Maps
     public sealed class MapStore
     {
         readonly string root;
-        const string Manifest = "manifest.json", Geometry = "geometry.bin";
-        const int Signature = 0x314D434F; // OCM1
+        const string Manifest = "manifest.json", Geometry = "geometry.bin", Flight = "flight.json";
+        const int LegacySignature = 0x314D434F, Signature = 0x324D434F; // OCM1, OCM2
 
         public MapStore(string root) { this.root = Path.GetFullPath(root); }
 
@@ -70,7 +70,7 @@ namespace OurCity.Maps
             return maps;
         }
 
-        static void WriteManifest(string path, MapRecord record)
+        static void WriteJson(string path, object record)
         {
             byte[] bytes = new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(record,true));
             using var file = new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
@@ -113,6 +113,12 @@ namespace OurCity.Maps
         {
             var record = JsonUtility.FromJson<MapRecord>(JsonUtility.ToJson(draft));
             model = CityImporter.Generate(record,csv,asc);
+            return SaveSnapshot(record, model);
+        }
+
+        internal MapRecord SaveSnapshot(MapRecord record, CityModel model)
+        {
+            record.Validate();
             record.id = Guid.NewGuid().ToString("N");
             record.footprints.imported = record.elevation.imported = DateTimeOffset.Now.ToString("o");
             Directory.CreateDirectory(root);
@@ -126,10 +132,11 @@ namespace OurCity.Maps
                     writer.Write(Signature);
                     WriteSurface(writer,model.terrain);
                     WriteSurface(writer,model.buildings);
+                    RoofFootprint.Write(writer, model.clearance);
                     writer.Flush();
                     file.Flush(true);
                 }
-                WriteManifest(Path.Combine(stage,Manifest),record);
+                WriteJson(Path.Combine(stage,Manifest),record);
                 Directory.Move(stage,Folder(record.id));
                 return record;
             }
@@ -141,9 +148,13 @@ namespace OurCity.Maps
             var record = Read(id);
             model = new CityModel();
             using var reader = new BinaryReader(File.OpenRead(Path.Combine(Folder(id),Geometry)));
-            if (reader.ReadInt32() != Signature) throw new InvalidDataException("Unsupported city mesh.");
+            int signature = reader.ReadInt32();
+            if (signature != Signature && signature != LegacySignature)
+                throw new InvalidDataException("Unsupported city mesh.");
             ReadSurface(reader,model.terrain);
             ReadSurface(reader,model.buildings);
+            if (signature == Signature) RoofFootprint.Read(reader, model.clearance);
+            else model.legacyClearance = true;
             if (reader.BaseStream.Position != reader.BaseStream.Length) throw new InvalidDataException("Unexpected mesh data.");
             return record;
         }
@@ -152,17 +163,50 @@ namespace OurCity.Maps
         {
             var record = Read(id);
             record.name = MapRecord.CheckName(name);
-            string path = Path.Combine(Folder(id),Manifest);
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try { WriteManifest(temp,record); File.Replace(temp,path,null); }
-            finally { File.Delete(temp); }
+            ReplaceJson(Path.Combine(Folder(id),Manifest), record);
             return record;
+        }
+
+        internal MapFlightData ReadFlight(string id)
+        {
+            string path = Path.Combine(Folder(id), Flight);
+            try
+            {
+                var data = JsonUtility.FromJson<MapFlightData>(File.ReadAllText(path));
+                if (data == null || data.version != 1 || data.points == null)
+                    throw new InvalidDataException("Unsupported flight configuration.");
+                return data;
+            }
+            catch (FileNotFoundException) { return new MapFlightData(); }
+        }
+
+        internal void SaveFlight(string id, MapFlightData data)
+        {
+            Read(id);
+            ReplaceJson(Path.Combine(Folder(id), Flight), data);
+        }
+
+        static void ReplaceJson(string path, object record)
+        {
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                WriteJson(temp, record);
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally { File.Delete(temp); }
         }
 
         static void RemoveFiles(string folder)
         {
             File.Delete(Path.Combine(folder,Manifest));
             File.Delete(Path.Combine(folder,Geometry));
+            File.Delete(Path.Combine(folder,Flight));
+            foreach (var temp in Directory.EnumerateFiles(folder, "flight.json.*.tmp"))
+                File.Delete(temp);
+            foreach (var temp in Directory.EnumerateFiles(folder, "manifest.json.*.tmp"))
+                File.Delete(temp);
             Directory.Delete(folder);
         }
 
