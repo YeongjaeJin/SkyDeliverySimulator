@@ -46,6 +46,8 @@ namespace OurCity.Maps
             searchField.RegisterCallback<FocusInEvent>(_ => OpenSearch());
             flightSearch = searchField;
             clockLabel = Label(bar, "");
+            if (selected.coverage == MapCoverage.Partial)
+                Label(bar, "Partial · Building coverage", "error");
             Spacer(bar);
             Button(bar, "Menu", () =>
             {

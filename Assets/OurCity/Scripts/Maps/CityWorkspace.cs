@@ -63,6 +63,7 @@ namespace OurCity.Maps
 
         void Navigate(Page next)
         {
+            if (page == Page.Online && next != Page.Online) CancelOnlineWork();
             page = next;
             SetError("");
             DrawPage();

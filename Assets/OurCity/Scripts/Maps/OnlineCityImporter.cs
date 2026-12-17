@@ -43,7 +43,6 @@ namespace OurCity.Maps
         public static async Task<CityModel> Generate(MapRecord map, MapProviderSettings settings, Action<string> progress,
             CancellationToken token)
         {
-            settings.RequireBuildings();
             map.footprints = new LayerSource
             {
                 name = "MOLIT / VWorld GIS Integrated Building Information",
@@ -59,17 +58,57 @@ namespace OurCity.Maps
             };
             map.Validate();
             var model = new CityModel();
-            progress("Checking VWorld building coverage…");
-            var features = await OnlineBuildings.Fetch(map, settings, token);
-            map.footprints.retrieved = DateTimeOffset.UtcNow.ToString("o");
-            var grid = await DownloadTerrain(map, progress, token);
+            ElevationGrid grid;
+            using (var terrainBudget = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                terrainBudget.CancelAfter(TimeSpan.FromMinutes(2));
+                try
+                {
+                    grid = await DownloadTerrain(map, progress, terrainBudget.Token);
+                    progress("Generating terrain relief…");
+                    await Task.Run(() =>
+                    {
+                        grid.RequireCoverage(map);
+                        grid.Mesh(map, model.terrain, terrainBudget.Token);
+                    }, terrainBudget.Token);
+                    terrainBudget.Token.ThrowIfCancellationRequested();
+                }
+                catch (InvalidDataException ex)
+                {
+                    token.ThrowIfCancellationRequested();
+                    throw new InvalidDataException($"Failed · terrain unavailable. {ex.Message} Generate Preview to retry.");
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    throw new InvalidDataException("Failed · terrain download timed out. Generate Preview to retry.");
+                }
+            }
             map.elevation.retrieved = DateTimeOffset.UtcNow.ToString("o");
-            progress("Generating terrain and building meshes…");
+            progress("Checking VWorld building coverage…");
+            OnlineBuildings.Result features;
+            try
+            {
+                settings.RequireBuildings();
+                features = await Task.Run(() => OnlineBuildings.Fetch(map, settings, token), token);
+            }
+            catch (InvalidDataException ex)
+            {
+                token.ThrowIfCancellationRequested();
+                features = new OnlineBuildings.Result { UnresolvedBoxes = 1 };
+                features.Issues.Add(ex.Message);
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException))
+            {
+                token.ThrowIfCancellationRequested();
+                Debug.LogWarning($"[CityMaps WFS] building processing failed ({ex.GetType().Name}).");
+                features = new OnlineBuildings.Result { UnresolvedBoxes = 1 };
+                features.Issues.Add("VWorld building processing failed. Terrain is available for inspection.");
+            }
+            if (features.ReceivedCollection) map.footprints.retrieved = DateTimeOffset.UtcNow.ToString("o");
+            progress("Generating building meshes…");
             await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
-                grid.RequireCoverage(map);
-                grid.Mesh(map, model.terrain);
                 map.skippedBuildings = features.Skipped;
                 foreach (var building in features.Features.Values)
                 {
@@ -77,10 +116,16 @@ namespace OurCity.Maps
                     try { Footprints.Add(building.wkt, building.height > 0 ? building.height : 10, building.height == 0, map, grid, model); }
                     catch (InvalidDataException) { map.skippedBuildings++; }
                 }
-                if (map.buildings == 0 && map.skippedBuildings > 0)
-                    throw new InvalidDataException("No valid building geometry remains after rejecting unsupported features. Use official local input files for this area.");
+                if (map.skippedBuildings > features.Skipped)
+                    features.Issues.Add("Some returned footprints could not produce valid building meshes.");
             }, token);
-            map.elevationCoverage = "Full selected circle with interpolation margin. 10 m grid, source resolution varies by region.";
+            token.ThrowIfCancellationRequested();
+            map.unresolvedBuildingBoxes = features.UnresolvedBoxes;
+            map.coverage = features.Issues.Count == 0 ? MapCoverage.Verified : MapCoverage.Partial;
+            map.buildingCoverage = map.coverage == MapCoverage.Verified
+                ? "Returned WFS counts and building geometry passed the coverage checks."
+                : string.Join(" ", features.Issues);
+            map.elevationCoverage = "Full selected circle with interpolation margin. Samples are spaced 10 m apart. Source resolution and accuracy vary by region.";
             map.importSettings = "EPSG:5179 easting/northing; WFS GML2 EPSG:4326; Terrarium z14 → bilinear 10 m grid; whole footprints inside the radius; 10 m estimated height.";
             map.mapReference = GeoAttribution + " · 2D reference only";
             return model;

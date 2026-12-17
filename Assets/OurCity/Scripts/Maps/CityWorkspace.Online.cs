@@ -107,7 +107,12 @@ namespace OurCity.Maps
             pinLabel = Label(onlineControls, "");
             onlineName = Field(onlineControls, "Map name", onlineDraft.name, v => onlineDraft.name = v);
             Field(onlineControls, "Map date", onlineDraft.creationDate, v => onlineDraft.creationDate = v);
-            RadiusPicker(onlineControls, onlineDraft.radius, v => { onlineDraft.radius = v; pinOverlay.MarkDirtyRepaint(); });
+            RadiusPicker(onlineControls, onlineDraft.radius, v =>
+            {
+                CancelStaleSelection();
+                onlineDraft.radius = v;
+                pinOverlay.MarkDirtyRepaint();
+            });
             var actions = Row();
             onlineControls.Add(actions);
             Button(actions, "Back", () => { ReleaseTiles(); Navigate(Page.Create); });
@@ -140,6 +145,7 @@ namespace OurCity.Maps
         {
             if (!KoreaProjection.InRegion(lon, lat))
                 throw new InvalidDataException("Place the pin in South Korea.");
+            CancelStaleSelection();
             pin = (lon, lat);
             onlineDraft.centerLabel = address ?? FormattableString.Invariant($"{lat:F6}, {lon:F6}");
             if (onlineDraft.name == "City Map" || onlineDraft.name == suggestedName || string.IsNullOrWhiteSpace(onlineDraft.name))
@@ -346,8 +352,9 @@ namespace OurCity.Maps
             if (query.Length == 0) { SetError("Enter a Korean road-name address."); return; }
             await WithOnlineWork("Searching addresses…", async token =>
             {
-                addresses = await OnlineCityImporter.Search(query, MapProviderSettings.Load(), token);
+                var matches = await OnlineCityImporter.Search(query, MapProviderSettings.Load(), token);
                 token.ThrowIfCancellationRequested();
+                addresses = matches;
                 DrawCandidates();
                 if (addresses.Length == 0) SetError("No Korean addresses matched. Try including the city, street and building number.");
             });
@@ -380,13 +387,13 @@ namespace OurCity.Maps
 
         async Task WithOnlineWork(string status, Func<CancellationToken, Task> operation)
         {
-            using var request = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            using var request = new CancellationTokenSource();
             onlineWork = request;
             SetOnlineBusy(true, status);
             try { await operation(request.Token); }
             catch (OperationCanceledException)
             {
-                if (onlineWork == request) SetError("Request cancelled or timed out. Generate Preview or search again.");
+                if (onlineWork == request) SetError("Request cancelled. Generate Preview or search again.");
             }
             catch (InvalidDataException ex)
             {
@@ -427,7 +434,20 @@ namespace OurCity.Maps
                 previewRecord = null;
                 Navigate(Page.Online);
             });
-            Button(panel, "Save Map", () => SaveOnline(panel));
+            var confirmation = new VisualElement();
+            var save = Button(panel, "Save Map", () =>
+            {
+                if (previewRecord.coverage != MapCoverage.Partial) { SaveOnline(panel); return; }
+                confirmation.style.display = DisplayStyle.Flex;
+            });
+            if (previewRecord.coverage == MapCoverage.Partial)
+            {
+                confirmation.style.display = DisplayStyle.None;
+                panel.Add(confirmation);
+                Label(confirmation, "Building coverage is incomplete or unverified. The warning will be saved with this map.", "error");
+                Button(confirmation, "Save Partial Map", () => SaveOnline(panel));
+                Button(confirmation, "Cancel Save", () => confirmation.style.display = DisplayStyle.None);
+            }
         }
 
         async void SaveOnline(VisualElement panel)
@@ -451,6 +471,13 @@ namespace OurCity.Maps
         {
             onlineWork?.Cancel();
             onlineWork = null;
+        }
+
+        void CancelStaleSelection()
+        {
+            if (onlineWork == null) return;
+            CancelOnlineWork();
+            SetOnlineBusy(false, "");
         }
         void ReleaseTiles()
         {

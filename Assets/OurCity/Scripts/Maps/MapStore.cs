@@ -152,6 +152,7 @@ namespace OurCity.Maps
             if (signature != Signature && signature != LegacySignature)
                 throw new InvalidDataException("Unsupported city mesh.");
             ReadSurface(reader,model.terrain);
+            record.MeasureTerrain(model.terrain);
             ReadSurface(reader,model.buildings);
             if (signature == Signature) RoofFootprint.Read(reader, model.clearance);
             else model.legacyClearance = true;

@@ -285,9 +285,18 @@ namespace OurCity.Maps
             if (!review)
             {
                 Label(panel, FormattableString.Invariant($"Center elevation {map.elevationReference:F2} m · {map.buildings} buildings · {map.buildings - map.unknownHeights} source heights · {map.unknownHeights} estimated (10 m)"));
+                Label(panel, FormattableString.Invariant(
+                    $"Terrain relative to pin · min {map.terrainMin:+0.00;-0.00;0.00} m · max {map.terrainMax:+0.00;-0.00;0.00} m"));
+                if (map.coverage == MapCoverage.Partial)
+                    Label(panel, "Partial · Building coverage is incomplete or unverified.", "error");
+                else if (map.coverage == MapCoverage.Verified)
+                    Label(panel, "Verified · Data checks passed for this preview. Obstacle completeness is unconfirmed.", "section");
+                else
+                    Label(panel, "Coverage not assessed for this snapshot.");
+                if (!string.IsNullOrEmpty(map.buildingCoverage)) Label(panel, map.buildingCoverage);
                 if (!string.IsNullOrEmpty(map.elevationCoverage))
                 {
-                    Label(panel, $"Skipped invalid buildings {map.skippedBuildings} · excluded by radius {map.outsideBuildings}");
+                    Label(panel, $"Skipped building records {map.skippedBuildings} · excluded by radius {map.outsideBuildings} · unresolved coverage boxes {map.unresolvedBuildingBoxes}");
                     Label(panel, map.elevationCoverage);
                 }
                 if (!string.IsNullOrEmpty(map.importSettings)) Label(panel, map.importSettings);

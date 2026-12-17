@@ -39,11 +39,19 @@ The demo is the only enabled desktop build scene. The original template sample s
 | 드론 경로와 오프라인 재열기 | |
 | 실패·취소 후 재시도 / 로컬 파일 가져오기 | |
 
+### Windows 한국 지도 생성 수동 테스트
+
+1. 부천에서 문제가 있었던 핀을 다시 선택하고 반경 500 m로 **Generate Preview**를 누릅니다. WFS 총수 정보가 없어도 미리보기가 열려야 합니다. 건물 위치를 2D 지도와 비교하고, 총수를 확인할 수 없는 경우 **Partial** 표시를 확인합니다.
+2. 건물이 밀집한 지역에서 반경 1,000 m와 2,000 m를 각각 시도합니다. 중복 건물이 보이는지, 누락·응답 한도가 있으면 미확인 구역 수와 설명이 표시되는지 확인합니다. 처리 중 **Cancel**을 누르면 저장되지 않고 같은 핀과 반경으로 재시도할 수 있어야 합니다.
+3. 주변에 낮은 곳과 높은 곳이 있는 경사지에 핀을 둡니다. 핀의 지면은 로컬 0 m이고, 지도 상세의 최저·최고 높이에 각각 음수와 양수가 표시되어야 합니다. 탑다운과 자유 카메라에서 지형 굴곡과 건물 바닥을 확인합니다.
+4. VWorld 요청이 실패하면 지형 미리보기와 **Partial** 경고가 표시되어야 합니다. **Save Map → Save Partial Map**으로 확인한 뒤 다시 열어 경고와 높이 범위를 확인합니다. 표고 타일을 받을 수 없으면 **Failed**가 표시되고 핀과 반경이 유지되어야 합니다. 이전 저장 지도 하나도 열어 보세요. 기존 지형은 표시되고 데이터 상태는 **Coverage not assessed**로 남아야 합니다.
+
 ### Online data contract
 
 - Geoapify address search applies the South Korea country filter. Geoapify OSM Bright raster tiles are for pin placement. The app credits Geoapify, OpenMapTiles and OpenStreetMap on the 2D view. [Search API](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/) · [Tile API and attribution](https://apidocs.geoapify.com/docs/maps/map-tiles/)
-- The official VWorld GIS Building WFS uses `/ned/wfs/getBldgisSpceWFS`, `dt_d010`, `ag_geom`, and `hg` in meters. The EPSG:4326 bounding box is latitude/longitude and the documented GML2 geometry uses longitude/latitude. The service documents a 1,000-feature response limit. The app compares `resultType=hits` with the returned count, subdivides capped bounding boxes, and stops if it cannot establish coverage. The document gives no offset pagination for this operation. [VWorld WFS contract](https://www.vworld.kr/dtna/dtna_apiSvcFc_s001.do?apiNum=76) · [MOLIT dataset and license](https://www.data.go.kr/data/15123970/openapi.do)
-- Mapzen Terrarium z14 supplies raw elevation pixels from AWS. The app uses adjacent tiles for bilinear interpolation onto a 10 m EPSG:5179 grid. The underlying dataset resolution varies by location. Missing tiles or pixels stop generation. The disk reuses the existing terrain mesh and building extrusion. [Mapzen on AWS](https://registry.opendata.aws/terrain-tiles/) · [Terrarium format](https://github.com/tilezen/joerd/blob/master/docs/formats.md)
+- The official VWorld GIS Building WFS uses `/ned/wfs/getBldgisSpceWFS`, `dt_d010`, `ag_geom`, and `hg` in meters. The EPSG:4326 bounding box is latitude/longitude and the documented GML2 geometry uses longitude/latitude. The service documents a 1,000-feature response limit. The app checks numeric hits against returned records and subdivides capped boxes. If hits metadata is unusable, it reads the results directly and preserves usable records. Missing totals, unresolved boxes and rejected geometry can result in **Partial** coverage. [VWorld WFS contract](https://www.vworld.kr/dtna/dtna_apiSvcFc_s001.do?apiNum=76) · [MOLIT dataset and license](https://www.data.go.kr/data/15123970/openapi.do)
+- Mapzen Terrarium z14 supplies raw elevation pixels from AWS. The app uses adjacent tiles for bilinear interpolation onto an EPSG:5179 grid with 10 m sample spacing. Source resolution and accuracy vary by location. Missing elevation stops generation. The mesh and building bases use the pin's ground elevation as the local vertical origin. [Mapzen on AWS](https://registry.opendata.aws/terrain-tiles/) · [Terrarium format](https://github.com/tilezen/joerd/blob/master/docs/formats.md)
+- **Verified** means the preview passed the implemented coverage checks. These checks cannot establish real-world obstacle completeness. **Partial** maps can be inspected and require explicit confirmation before saving. Their warning appears again on reopening. Earlier snapshots have no coverage assessment.
 - Provider data is fetched at preview time. Source dates stay **unknown** when absent from responses. Saved snapshots contain processed geometry and map-local flight data. Keep source attribution when sharing snapshots under the applicable dataset terms. The map reference tiles and credentials are absent from the snapshots.
 
 ### Windows 수동 인수 테스트

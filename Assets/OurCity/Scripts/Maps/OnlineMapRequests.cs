@@ -49,7 +49,8 @@ namespace OurCity.Maps
 
         public static string Escape(string text) => Uri.EscapeDataString(text);
 
-        public static async Task<byte[]> Get(string url, string service, int byteLimit, CancellationToken cancellation)
+        public static async Task<byte[]> Get(string url, string service, int byteLimit, CancellationToken cancellation,
+            Action<int> observeStatus = null, Action<byte[]> observePartial = null)
         {
             for (int attempt = 0; attempt < 3; attempt++)
             {
@@ -61,6 +62,7 @@ namespace OurCity.Maps
                     using var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, budget.Token)
                         .ConfigureAwait(false);
                     int status = (int)response.StatusCode;
+                    observeStatus?.Invoke(status);
                     if (status == 401 || status == 403)
                         throw new InvalidDataException(service + " denied access. Check the API key, service entitlement and registered domain.");
                     if (status == 429)
@@ -74,18 +76,26 @@ namespace OurCity.Maps
                     using var abortRead = budget.Token.Register(stream.Dispose);
                     using var bytes = new MemoryStream();
                     var buffer = new byte[16384];
-                    int n;
-                    while ((n = await stream.ReadAsync(buffer, 0, buffer.Length, budget.Token).ConfigureAwait(false)) != 0)
+                    try
                     {
-                        if (bytes.Length + n > byteLimit)
-                            throw new InvalidDataException(service + " response exceeded the supported size. Try a smaller radius.");
-                        bytes.Write(buffer, 0, n);
+                        int n;
+                        while ((n = await stream.ReadAsync(buffer, 0, buffer.Length, budget.Token).ConfigureAwait(false)) != 0)
+                        {
+                            if (bytes.Length + n > byteLimit)
+                                throw new InvalidDataException(service + " response exceeded the supported size. Try a smaller radius.");
+                            bytes.Write(buffer, 0, n);
+                        }
+                        budget.Token.ThrowIfCancellationRequested();
+                        return bytes.ToArray();
                     }
-                    budget.Token.ThrowIfCancellationRequested();
-                    return bytes.ToArray();
+                    catch (Exception ex) when (observePartial != null && bytes.Length > 0 &&
+                        !cancellation.IsCancellationRequested && IsTransient(ex))
+                    {
+                        observePartial(bytes.ToArray());
+                        throw;
+                    }
                 }
-                catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException ||
-                    ex is ObjectDisposedException || (ex is IOException && !(ex is InvalidDataException)))
+                catch (Exception ex) when (IsTransient(ex))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     if (attempt == 2)
@@ -95,5 +105,8 @@ namespace OurCity.Maps
             }
             throw new InvalidDataException(service + " request failed.");
         }
+
+        static bool IsTransient(Exception ex) => ex is HttpRequestException || ex is OperationCanceledException ||
+            ex is ObjectDisposedException || (ex is IOException && !(ex is InvalidDataException));
     }
 }

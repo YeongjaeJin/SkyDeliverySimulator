@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace OurCity.Maps
 {
@@ -100,23 +101,28 @@ namespace OurCity.Maps
             return Mix(Mix(samples[i], samples[i+1], u), Mix(samples[i+width], samples[i+width+1], u), v);
         }
 
-        public void Mesh(MapRecord m, MapSurface surface)
+        public void Mesh(MapRecord m, MapSurface surface, CancellationToken token = default)
         {
             m.elevationReference = Sample(m.east, m.north);
             // A square-to-disk transform gives a continuous grid and puts all perimeter vertices on the radius.
             int half = Math.Min(256, Math.Max(24, (int)Math.Min(256, Math.Ceiling(m.radius/cell))));
             int steps = 2*half;
             for (int j = 0; j <= steps; j++)
-            for (int i = 0; i <= steps; i++)
             {
-                double u = (i-half)/(double)half, v = (j-half)/(double)half;
-                double x = m.radius*u*Math.Sqrt(1-v*v/2), z = m.radius*v*Math.Sqrt(1-u*u/2);
-                int a = surface.Point((float)x, (float)(Sample(m.east+x,m.north+z)-m.elevationReference), (float)z);
-                if (i == 0 || j == 0) continue;
-                int b = a-steps-1;
-                surface.Triangle(b-1, a-1, a);
-                surface.Triangle(b-1, a, b);
+                token.ThrowIfCancellationRequested();
+                for (int i = 0; i <= steps; i++)
+                {
+                    double u = (i-half)/(double)half, v = (j-half)/(double)half;
+                    double x = m.radius*u*Math.Sqrt(1-v*v/2), z = m.radius*v*Math.Sqrt(1-u*u/2);
+                    double y = Sample(m.east+x,m.north+z) - m.elevationReference;
+                    int a = surface.Point((float)x, (float)y, (float)z);
+                    if (i == 0 || j == 0) continue;
+                    int b = a-steps-1;
+                    surface.Triangle(b-1, a-1, a);
+                    surface.Triangle(b-1, a, b);
+                }
             }
+            m.MeasureTerrain(surface);
         }
     }
 }

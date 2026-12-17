@@ -6,6 +6,8 @@ using UnityEngine;
 
 namespace OurCity.Maps
 {
+    public enum MapCoverage { Unassessed, Verified, Partial }
+
     [Serializable]
     public sealed class LayerSource
     {
@@ -31,6 +33,10 @@ namespace OurCity.Maps
         public double east, north, elevationReference;
         public int radius = 500, buildings, unknownHeights;
         public int skippedBuildings, outsideBuildings;
+        public MapCoverage coverage;
+        public int unresolvedBuildingBoxes;
+        public string buildingCoverage;
+        public float terrainMin, terrainMax;
         public string importSettings, elevationCoverage, mapReference;
         public LayerSource footprints = new LayerSource(), elevation = new LayerSource();
 
@@ -56,6 +62,20 @@ namespace OurCity.Maps
                 throw new InvalidDataException("Choose a radius of 500, 1000 or 2000 m.");
             footprints.Validate("building");
             elevation.Validate("elevation");
+        }
+
+        internal void MeasureTerrain(MapSurface terrain)
+        {
+            if (terrain.vertices.Count == 0)
+                throw new InvalidDataException("The map has no terrain vertices.");
+            terrainMin = float.PositiveInfinity;
+            terrainMax = float.NegativeInfinity;
+            foreach (var vertex in terrain.vertices)
+            {
+                if (!float.IsFinite(vertex.y)) throw new InvalidDataException("The terrain contains missing elevation samples.");
+                terrainMin = Math.Min(terrainMin, vertex.y);
+                terrainMax = Math.Max(terrainMax, vertex.y);
+            }
         }
     }
 

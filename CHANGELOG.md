@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-18
+
+- Korean pin generation now reads actual VWorld results when WFS hits metadata is unusable. Capped boxes are subdivided and usable records are retained when coverage remains unresolved.
+- Terrain is built independently from the building service. Map details show the pin's source elevation and the signed minimum and maximum mesh elevations relative to it.
+- Previews show **Verified**, **Partial**, or a terrain failure. Saving a partial map requires confirmation and retains the warning on reopening. Earlier snapshots open with coverage unassessed.
+
+### Verification
+
+- Roslyn compilation against the existing Unity Editor and Windows player references and focused source checks passed.
+- Windows app behavior, provider responses, and legacy reopening remain for owner verification. [Korean manual checklist](README.md#windows-한국-지도-생성-수동-테스트)
+
 ## 2026-12-17
 
 - Added keyboard zoom using the main keyboard and numpad. Top-Down View shares the wheel limits. Free Camera moves in bounded steps along the viewing direction.
