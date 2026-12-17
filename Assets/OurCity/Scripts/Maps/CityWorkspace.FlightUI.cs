@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -8,7 +9,6 @@ namespace OurCity.Maps
 {
     public sealed partial class CityWorkspace
     {
-        readonly Dictionary<MapFlightPoint, Button> markers = new Dictionary<MapFlightPoint, Button>();
         VisualElement flightSide, flightMenu, searchResults, flightSearch;
         Button playControl, resetControl, viewControl, placeControl;
         Label clockLabel, markerHint;
@@ -23,9 +23,7 @@ namespace OurCity.Maps
                 if (evt.target != world || evt.button != 0) return;
                 if (searchOpen) { CloseSearch(); return; }
                 if (!placing) return;
-                var pixel = new Vector2(evt.position.x * Screen.width / root.resolvedStyle.width,
-                    Screen.height - evt.position.y * Screen.height / root.resolvedStyle.height);
-                if (terrain.Raycast(lens.ScreenPointToRay(pixel), out var hit, lens.farClipPlane))
+                if (terrain.Raycast(FlightMapRay(evt.position), out var hit, lens.farClipPlane))
                 {
                     var point = flight.Add(hit.point);
                     RefreshClearance(point);
@@ -69,6 +67,7 @@ namespace OurCity.Maps
                 Button(details, "Close Details", () => { detailsOpen = false; details.RemoveFromHierarchy(); });
                 Metadata(details, selected);
             });
+            AddFullscreenControl(flightMenu);
             Button(flightMenu, "Save Flight Points and Exit", SaveAndExit);
             searchResults = Overlay(245, 55, left: 0, scroll: true);
             searchResults.style.maxHeight = 250;
@@ -123,41 +122,7 @@ namespace OurCity.Maps
             placeControl.SetEnabled(loops == null);
             placeControl.EnableInClassList("pressed", placing);
             clockLabel.text = loops == null ? "" : FormattableString.Invariant($"{elapsed:F1} s");
-            foreach (var pair in markers)
-            {
-                var point = pair.Key;
-                var position = point.Position;
-                if (navigation.IsTopDown) position.y = cityBounds.max.y;
-                var pixel = lens.WorldToScreenPoint(position);
-                var marker = pair.Value;
-                marker.style.display = pixel.z >= lens.nearClipPlane && pixel.z <= lens.farClipPlane &&
-                    pixel.x >= 0 && pixel.x <= Screen.width && pixel.y >= 0 && pixel.y <= Screen.height
-                    ? DisplayStyle.Flex : DisplayStyle.None;
-                var panel = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(pixel.x, Screen.height - pixel.y));
-                marker.style.left = panel.x - 15; marker.style.top = panel.y - 14;
-                marker.text = point.purpose + (point.Blocked ? "!" : point.enabled ? "" : "−");
-                marker.EnableInClassList("marker-selected", point == activePoint);
-                marker.EnableInClassList("marker-blocked", point.Blocked);
-                marker.EnableInClassList("marker-disabled", !point.enabled && !point.Blocked);
-            }
-        }
-
-        void AddMarker(MapFlightPoint point)
-        {
-            var marker = Button(world, "", () =>
-            {
-                if (placing) return;
-                SelectPoint(point, false);
-                RefreshInspector();
-            });
-            marker.AddToClassList("marker");
-            marker.RegisterCallback<PointerEnterEvent>(_ =>
-            {
-                markerHint.text = $"{point.name} · {point.Status}\n{point.clearance}";
-                markerHint.style.display = DisplayStyle.Flex;
-            });
-            marker.RegisterCallback<PointerLeaveEvent>(_ => markerHint.style.display = DisplayStyle.None);
-            markers.Add(point, marker);
+            UpdateMarkers();
         }
 
         void OpenSearch()
@@ -201,7 +166,7 @@ namespace OurCity.Maps
             if (point == null || placing) return;
             var header = Row();
             flightSide.Add(header);
-            Label(header, "Flight Point", "section");
+            Label(header, "Flight Point Details", "section");
             Spacer(header);
             Button(header, "Close", () => { activePoint = null; RefreshInspector(); });
             var edit = new VisualElement();
@@ -211,52 +176,57 @@ namespace OurCity.Maps
             var nameError = Label(edit, flight.NameError(point) ?? "");
             name.RegisterValueChangedCallback(_ => nameError.text = flight.NameError(point) ?? "");
             Button(edit, "Apply Name", () => { flight.Rename(point); RefreshInspector(); });
-            var altitude = Field(edit, "Altitude (m)", point.altitudeInput, v => point.altitudeInput = v);
-            var altitudeError = Label(edit, "");
+            var eastField = Field(edit, "X — East (m)", point.x.ToString("R", CultureInfo.InvariantCulture), _ => { });
+            var northField = Field(edit, "Y — North (m)", point.z.ToString("R", CultureInfo.InvariantCulture), _ => { });
+            var heightField = Field(edit, "Z — Height above ground (m)", point.altitude.ToString(CultureInfo.InvariantCulture), _ => { });
+            heightField.labelElement.style.whiteSpace = WhiteSpace.Normal;
+            var positionError = Label(edit, "", "error");
+            Button(edit, "Apply Position", () =>
+            {
+                try
+                {
+                    if (!float.TryParse(eastField.value, NumberStyles.Float, CultureInfo.InvariantCulture, out float eastOffset) ||
+                        !float.TryParse(northField.value, NumberStyles.Float, CultureInfo.InvariantCulture, out float northOffset) ||
+                        !MapFlightData.Integer(heightField.value, 0, out int aboveGround))
+                        throw new System.IO.InvalidDataException("Enter signed numbers for X and Y, and a nonnegative whole number for Z.");
+                    MovePoint(point, eastOffset, northOffset, aboveGround);
+                    RefreshInspector();
+                }
+                catch (System.IO.InvalidDataException ex) { positionError.text = ex.Message; }
+            });
             var enabled = new Toggle("Enabled") { value = point.enabled };
             edit.Add(enabled);
             var status = Label(flightSide, "");
-            var purpose = new DropdownField("Purpose", new List<string> { "W Waypoint", "S Sender", "R Receiver", "C Company/depot" },
-                (int)point.purpose);
-            purpose.SetEnabled(loops == null);
-            flightSide.Add(purpose);
-            purpose.RegisterValueChangedCallback(_ =>
+            var purpose = Field(edit, "Purpose", point.purposeLabel, value => point.purposeLabel = value.Trim());
+            var purposes = flight.points.Where(other => other != point && !string.IsNullOrWhiteSpace(other.purposeLabel))
+                .Select(other => other.purposeLabel).Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(label => label, StringComparer.OrdinalIgnoreCase).ToList();
+            if (purposes.Count > 0)
             {
-                confirmWaypoint = purpose.index == 0 && point.Group != null;
-                if (!confirmWaypoint) point.purpose = (FlightPurpose)purpose.index;
-                RefreshInspector();
-            });
-            if (confirmWaypoint)
-            {
-                Label(flightSide, "Switching to W requires removing the group.");
-                Button(flightSide, "Remove Group and Switch to W", () =>
+                purposes.Insert(0, "");
+                var reuse = Styled(new DropdownField("Reuse Purpose", purposes, 0), "field");
+                reuse.RegisterValueChangedCallback(evt =>
                 {
-                    point.groups.Clear(); point.purpose = FlightPurpose.W; confirmWaypoint = false; RefreshInspector();
+                    if (evt.newValue.Length == 0) return;
+                    purpose.value = evt.newValue;
+                    reuse.SetValueWithoutNotify("");
                 });
-                Button(flightSide, "Keep Existing Purpose", () => { confirmWaypoint = false; RefreshInspector(); });
+                edit.Add(reuse);
             }
+            var palette = Enum.GetNames(typeof(FlightPointColor)).ToList();
+            var color = Styled(new DropdownField("Color", palette, (int)point.color), "field");
+            color.RegisterValueChangedCallback(_ => point.color = (FlightPointColor)color.index);
+            edit.Add(color);
             var groupForm = new VisualElement();
             flightSide.Add(groupForm);
             groupForm.SetEnabled(loops == null);
-            Label routeError = point.purpose == FlightPurpose.W ? null : GroupInspector(groupForm, point);
-            void Refresh()
-            {
-                status.text = $"Status · {point.Status}\n{point.clearance}";
-                if (routeError != null) routeError.text = flight.RouteError(point, out _) ?? "";
-            }
-            enabled.RegisterValueChangedCallback(evt => { point.enabled = evt.newValue; Refresh(); });
-            void CheckAltitude()
-            {
-                bool valid = MapFlightData.Integer(point.altitudeInput, 0, out int value);
-                altitudeError.text = valid ? "" : "Enter a nonnegative integer above local ground.";
-                if (valid && point.altitude != value) { point.altitude = value; RefreshClearance(point); }
-                Refresh();
-            }
-            altitude.RegisterValueChangedCallback(_ => CheckAltitude());
-            CheckAltitude();
+            GroupInspector(groupForm, point);
+            void RefreshStatus() => status.text = $"Status · {point.Status}\n{point.clearance}";
+            enabled.RegisterValueChangedCallback(evt => { point.enabled = evt.newValue; RefreshStatus(); });
+            RefreshStatus();
         }
 
-        Label GroupInspector(VisualElement form, MapFlightPoint point)
+        void GroupInspector(VisualElement form, MapFlightPoint point)
         {
             Label(form, "Flight Group", "section");
             var group = point.Group;
@@ -267,7 +237,7 @@ namespace OurCity.Maps
                     point.groups.Add(new MapFlightGroup { name = point.name, countInput = "1", routeInput = point.name + ", " });
                     RefreshInspector();
                 });
-                return null;
+                return;
             }
             Field(form, "Group Name", group.name, v => group.name = v);
             var count = Field(form, "Drone Count", group.countInput, v => group.countInput = v);
@@ -278,8 +248,7 @@ namespace OurCity.Maps
             Label(form, "Separate point names with commas.");
             var error = Label(form, flight.RouteError(point, out _) ?? "");
             input.RegisterValueChangedCallback(evt => error.text = flight.RouteError(point, out _) ?? "");
-            Button(form, "Remove Group", () => { point.groups.Clear(); confirmWaypoint = false; RefreshInspector(); });
-            return error;
+            Button(form, "Remove Group", () => { point.groups.Clear(); RefreshInspector(); });
         }
     }
 }

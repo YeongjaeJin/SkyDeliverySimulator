@@ -100,6 +100,21 @@ namespace OurCity.Maps
             parent.Add(button);
             return button;
         }
+
+        void AddFullscreenControl(VisualElement parent)
+        {
+            if (Application.platform != RuntimePlatform.WindowsPlayer) return;
+            Button(parent, "Toggle Fullscreen", () =>
+            {
+                if (Screen.fullScreen)
+                {
+                    Screen.SetResolution(1024, 768, FullScreenMode.Windowed);
+                    return;
+                }
+                var display = Screen.mainWindowDisplayInfo;
+                Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
+            });
+        }
         static TextField Field(VisualElement parent, string title, string value, Action<string> change, bool password = false)
         {
             var field = Styled(new TextField(title) { value = value ?? "", isPasswordField = password }, "field");
@@ -136,6 +151,7 @@ namespace OurCity.Maps
             if (page == Page.Library)
             {
                 Button(header, "Settings", () => OpenProviderSettings(Page.Library));
+                AddFullscreenControl(header);
                 Button(header, "Exit App", () => Application.Quit());
             }
             errorLabel = Label(card, "");

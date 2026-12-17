@@ -172,10 +172,7 @@ namespace OurCity.Maps
             string path = Path.Combine(Folder(id), Flight);
             try
             {
-                var data = JsonUtility.FromJson<MapFlightData>(File.ReadAllText(path));
-                if (data == null || data.version != 1 || data.points == null)
-                    throw new InvalidDataException("Unsupported flight configuration.");
-                return data;
+                return MapFlightData.Read(File.ReadAllText(path));
             }
             catch (FileNotFoundException) { return new MapFlightData(); }
         }

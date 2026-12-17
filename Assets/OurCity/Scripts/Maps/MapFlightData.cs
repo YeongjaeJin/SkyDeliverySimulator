@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
 using UnityEngine;
 
 namespace OurCity.Maps
 {
-    internal enum FlightPurpose { W, S, R, C }
+    internal enum FlightPointColor { Mint, Blue, Gold, Pink, Violet }
 
     [Serializable]
     internal sealed class MapFlightPoint
@@ -17,12 +20,13 @@ namespace OurCity.Maps
         public float x, z;
         public int altitude;
         public bool enabled = true;
-        public FlightPurpose purpose;
+        public string purposeLabel = "";
+        public FlightPointColor color;
         // JsonUtility serializes null inline objects as empty objects. A list preserves absence.
         public List<MapFlightGroup> groups = new List<MapFlightGroup>();
         public MapFlightGroup Group => groups.Count == 0 ? null : groups[0];
 
-        [NonSerialized] public string nameInput, altitudeInput, clearance;
+        [NonSerialized] public string nameInput, clearance;
         [NonSerialized] public Vector3 Position;
         [NonSerialized] public bool HasGround, Blocked;
         public bool Active => enabled && !Blocked;
@@ -41,9 +45,49 @@ namespace OurCity.Maps
     [Serializable]
     internal sealed class MapFlightData
     {
+        public const int CurrentVersion = 2;
         static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
-        public int version = 1;
+        public int version = CurrentVersion;
         public List<MapFlightPoint> points = new List<MapFlightPoint>();
+
+        [DataContract]
+        sealed class LegacyData
+        {
+            [DataMember] public LegacyPoint[] points;
+        }
+
+        [DataContract]
+        sealed class LegacyPoint
+        {
+            [DataMember] public int? purpose;
+        }
+
+        public static MapFlightData Read(string json)
+        {
+            var data = JsonUtility.FromJson<MapFlightData>(json);
+            if (data?.points == null || (data.version != 1 && data.version != CurrentVersion))
+                throw new InvalidDataException("Unsupported flight configuration.");
+            if (data.version == CurrentVersion) return data;
+
+            using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(json));
+            var legacy = (LegacyData)new DataContractJsonSerializer(typeof(LegacyData)).ReadObject(bytes);
+            if (legacy?.points?.Length != data.points.Count)
+                throw new InvalidDataException("Invalid legacy flight configuration.");
+            for (int i = 0; i < data.points.Count; i++)
+            {
+                if (data.points[i] == null) continue;
+                data.points[i].purposeLabel = legacy.points[i]?.purpose switch
+                {
+                    0 => "Waypoint",
+                    1 => "Sender",
+                    2 => "Receiver",
+                    3 => "Company/depot",
+                    _ => ""
+                };
+            }
+            data.version = CurrentVersion;
+            return data;
+        }
 
         public void Restore()
         {
@@ -54,17 +98,17 @@ namespace OurCity.Maps
                 if (point == null || !Guid.TryParseExact(point.id, "N", out _) ||
                     point.name == null || point.name != point.name.Trim() || PointNameError(point.name) != null ||
                     !float.IsFinite(point.x) || !float.IsFinite(point.z) || point.altitude < 0 ||
-                    !Enum.IsDefined(typeof(FlightPurpose), point.purpose) ||
+                    !Enum.IsDefined(typeof(FlightPointColor), point.color) ||
                     point.groups == null || point.groups.Count > 1 || !ids.TryAdd(point.id, point) ||
                     !names.Add(point.name))
                     throw new InvalidDataException("The saved flight configuration contains an invalid point.");
                 point.nameInput = point.name;
-                point.altitudeInput = point.altitude.ToString(CultureInfo.InvariantCulture);
+                point.purposeLabel ??= "";
             }
             foreach (var point in points.Where(p => p.groups.Count != 0))
             {
                 var group = point.Group;
-                if (group == null || point.purpose == FlightPurpose.W || group.routeIds == null ||
+                if (group == null || group.routeIds == null ||
                     group.routeIds.Any(id => id == null || !ids.ContainsKey(id)))
                     throw new InvalidDataException($"Invalid saved group at '{point.name}'.");
                 group.routeInput = string.Join(", ", group.routeIds.Select(id => ids[id].name));
@@ -79,7 +123,7 @@ namespace OurCity.Maps
             string name = $"Point {number}";
             var point = new MapFlightPoint
             {
-                id = Guid.NewGuid().ToString("N"), name = name, nameInput = name, altitudeInput = "0",
+                id = Guid.NewGuid().ToString("N"), name = name, nameInput = name,
                 x = ground.x, z = ground.z
             };
             points.Add(point);
@@ -143,8 +187,6 @@ namespace OurCity.Maps
                 if (error != null) throw new InvalidDataException($"{point.name} · Name: {error}");
                 if (point.nameInput.Trim() != point.name)
                     throw new InvalidDataException($"Apply the pending name change for '{point.name}'.");
-                if (!Integer(point.altitudeInput, 0, out point.altitude))
-                    throw new InvalidDataException($"{point.name} · Altitude: enter a nonnegative integer.");
                 if (!point.HasGround) throw new InvalidDataException($"Point '{point.name}' is outside valid terrain.");
             }
 
@@ -154,8 +196,8 @@ namespace OurCity.Maps
                 var group = owner.Group;
                 if (group == null) continue;
                 string label = string.IsNullOrWhiteSpace(group.name) ? owner.name : group.name.Trim();
-                if (owner.purpose == FlightPurpose.W || string.IsNullOrWhiteSpace(group.name))
-                    throw new InvalidDataException($"{owner.name} · Group: enter a name and use an S, R or C owner.");
+                if (string.IsNullOrWhiteSpace(group.name))
+                    throw new InvalidDataException($"{owner.name} · Group: enter a group name.");
                 if (!Integer(group.countInput, 1, out group.count))
                     throw new InvalidDataException($"{label} · Drone count: enter a positive integer.");
                 string error = RouteError(owner, out var route);

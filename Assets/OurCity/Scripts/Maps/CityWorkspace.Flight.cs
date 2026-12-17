@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using UnityEngine;
 
 namespace OurCity.Maps
@@ -16,7 +15,7 @@ namespace OurCity.Maps
         List<FlightLoop> loops;
         Transform fleet;
         double elapsed;
-        bool playing, placing, menuOpen, detailsOpen, confirmWaypoint;
+        bool playing, placing, menuOpen, detailsOpen;
         string search = "";
         bool searchOpen;
 
@@ -42,9 +41,10 @@ namespace OurCity.Maps
 
         void ClearFlightView()
         {
+            CancelMarkerGesture();
             ResetFlight();
             activePoint = null;
-            placing = menuOpen = detailsOpen = searchOpen = confirmWaypoint = false;
+            placing = menuOpen = detailsOpen = searchOpen = false;
             flight = null;
             city = null;
             terrain = null;
@@ -62,8 +62,8 @@ namespace OurCity.Maps
             if (droneTemplate == null) throw new InvalidOperationException("The scene drone prefab instance is missing.");
             var plan = flight.Validate(true);
             if (plan.Count == 0) throw new InvalidDataException("Define at least one flight group before starting.");
+            CancelMarkerGesture();
             StopPlacement();
-            confirmWaypoint = false;
             fleet = new GameObject("Scheduled drones").transform;
             fleet.SetParent(modelRoot.transform, false);
             try
@@ -91,9 +91,9 @@ namespace OurCity.Maps
         void TogglePlacement()
         {
             if (placing) { StopPlacement(); return; }
+            CancelMarkerGesture();
             if (!navigation.IsTopDown) navigation.ToggleView();
             placing = navigation.ViewLocked = true;
-            confirmWaypoint = false;
         }
 
         bool GroundAt(float x, float z, out RaycastHit hit)
@@ -104,14 +104,37 @@ namespace OurCity.Maps
 
         void RefreshClearance(MapFlightPoint point)
         {
-            point.HasGround = GroundAt(point.x, point.z, out var ground);
-            point.Blocked = true;
-            if (!point.HasGround)
+            if (!GroundAt(point.x, point.z, out var ground))
             {
+                point.HasGround = false;
+                point.Blocked = true;
                 point.Position = new Vector3(point.x, cityBounds.center.y, point.z);
                 point.clearance = "No valid terrain at this point.";
                 return;
             }
+            RefreshClearance(point, ground);
+        }
+
+        void MovePoint(MapFlightPoint point, float eastOffset, float northOffset, int aboveGround)
+        {
+            if (loops != null || placing)
+                throw new InvalidOperationException("Stop placing points or reset the run before moving a flight point.");
+            if (!float.IsFinite(eastOffset) || !float.IsFinite(northOffset) || aboveGround < 0)
+                throw new InvalidDataException("Enter finite X and Y offsets and a nonnegative whole number for Z.");
+            if (Math.Abs(eastOffset) > selected.radius || Math.Abs(northOffset) > selected.radius ||
+                !GroundAt(eastOffset, northOffset, out var ground))
+                throw new InvalidDataException("The position is outside valid map terrain. The previous position is still applied.");
+
+            point.x = eastOffset;
+            point.z = northOffset;
+            point.altitude = aboveGround;
+            RefreshClearance(point, ground);
+        }
+
+        void RefreshClearance(MapFlightPoint point, RaycastHit ground)
+        {
+            point.HasGround = true;
+            point.Blocked = true;
             var mesh = city.terrain;
             int first = ground.triangleIndex * 3;
             double aY = mesh.vertices[mesh.triangles[first]].y;
@@ -164,7 +187,6 @@ namespace OurCity.Maps
         void SelectPoint(MapFlightPoint point, bool focus)
         {
             activePoint = point;
-            confirmWaypoint = false;
             if (focus) navigation.FocusCity(point.Position);
         }
 

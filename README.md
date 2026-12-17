@@ -24,10 +24,12 @@ The demo is the only enabled desktop build scene. The original template sample s
 
 탐색기에서 `Builds/Windows-x64/SkyDeliverySimulator.exe`를 실행합니다. 다른 PC로 옮길 때는 `Windows-x64` 폴더 전체를 복사합니다. Windows 로그는 `%USERPROFILE%\AppData\LocalLow\DefaultCompany\SkyDeliverySimulator\Player.log`에 있습니다.
 
+**Saved Maps** 상단 또는 지도 화면의 **Menu**에서 **Toggle Fullscreen**을 누르면 현재 모니터를 채웁니다. 다시 누르면 1024 × 768 창으로 돌아갑니다.
+
 1. **Saved Maps → Settings → Map Providers**에서 Geoapify 프로젝트의 **Forward Geocoding / Map Tiles** 키와 VWorld **GIS건물통합WFS조회** 서비스에 접근할 수 있는 키를 입력합니다. Geoapify 키는 브라우저 출처 헤더 없이 요청하는 Windows 앱에서 사용할 수 있어야 합니다. VWorld 키에 등록 도메인이 필요한 경우 발급 시 등록한 값 그대로 **VWorld registered domain**에 넣고 **Save Settings**를 누릅니다. 키는 현재 Windows 사용자의 Unity PlayerPrefs에 로컬로 저장됩니다. [Geoapify 설정](https://myprojects.geoapify.com/) · [VWorld 서비스 안내](https://www.vworld.kr/dtna/dtna_apiSvcFc_s001.do?apiNum=76)
 2. **Create Map → Online Map**에서 `서울특별시 중구 세종대로 110`처럼 도로명과 건물 번호를 입력하고 **Search Address**를 누릅니다. 결과에서 주소를 고르면 핀과 반경이 표시되는지 확인합니다. 다른 위치를 클릭해 핀을 옮기고, 드래그와 줌이 위치 선택과 구분되는지도 확인합니다.
 3. **Generate Preview**를 눌러 지형, 건물, 중심·반경, 건물 수, 추정 높이, 제외 건물 수, 표고 범위 및 출처를 확인합니다. 사용자 지도 날짜와 출처 날짜, 조회 시각을 구분해 표시하는지도 확인합니다. **Save Map** 후 목록에서 **Open**을 누릅니다. 새 지도에 비행점·드론이 없고 탑다운 및 자유 카메라를 전환할 수 있어야 합니다.
-4. **Add Flight Point**로 건물 밖에 두 점을 놓고 `Bakery`와 `School`로 이름을 적용합니다. Bakery의 목적을 S로 바꾸고 **Add Group**에서 `Bakery, School, Bakery` 경로를 설정합니다. **Play**로 비행을 확인하고 **Menu → Save Flight Points and Exit**를 누릅니다. 앱을 종료하고 네트워크를 끈 뒤 다시 열어 지도와 저장한 경로를 확인합니다.
+4. **Add Flight Point**로 건물 밖에 두 점을 놓고 `Bakery`와 `School`로 이름을 적용합니다. Bakery의 **Purpose**를 비워 둔 채 **Add Group**에서 `Bakery, School, Bakery` 경로를 설정합니다. **Play**로 비행을 확인하고 **Menu → Save Flight Points and Exit**를 누릅니다. 앱을 종료하고 네트워크를 끈 뒤 다시 열어 지도와 저장한 경로를 확인합니다.
 5. 온라인 미리보기 생성 중 **Cancel**을 누르거나 네트워크 연결을 끊어 실패 메시지를 확인합니다. 목록에 미완성 지도가 생기지 않아야 합니다. 연결을 복구하고 같은 핀에서 다시 생성한 지도는 이전 저장본과 별도로 표시되어야 합니다. **Create Map → Import Local Files**로 기존 CSV/ASC 가져오기도 확인합니다.
 
 | 확인 항목 | 결과 / 메모 |
@@ -50,16 +52,18 @@ The demo is the only enabled desktop build scene. The original template sample s
 
 1. 이 버전의 Windows 플레이어를 빌드·실행합니다. **Saved Maps**가 먼저 열리는지 확인하고 **Exit App**을 누릅니다. 다시 실행해 **Create Map → Import Local Files**에서 샘플을 가져옵니다. 새 지도에서 점·그룹·드론이 비어 있고 **Menu → Map Details**에 기존 메타데이터가 표시되어야 합니다.
 2. 자유 시점에서 **Add Flight Point**를 누릅니다. 강조 표시가 유지되고 위에서 보는 시점으로 고정되며 WASD와 휠은 동작해야 합니다. 지도 바깥, 툴바, 기존 마커 위를 클릭해도 점이 추가되지 않는지 확인합니다. 점 두 개를 배치하고 도구를 끕니다. 검색에 이름 일부를 대소문자를 바꿔 입력한 뒤 결과를 선택하면 현재 시점 모드로 해당 점에 초점을 맞춰야 합니다.
-3. 지붕 경계값은 `ground.asc`의 사본에서 13개 데이터 행의 표고를 모두 100으로 바꿔 가져오면 확인할 수 있습니다. 서쪽 홀 안에 점을 놓고 고도 21 m에서 **Blocked**, 22 m에서 **Active**인지 확인합니다. 동쪽 건물의 안뜰 중앙은 0 m에서 활성 상태여야 합니다. 형상이 겹치는 곳은 가장 높은 지붕을 기준으로 확인합니다.
-4. 지붕 밖 두 점을 `Bakery`와 `School`로 지정하고 **Apply Name**으로 적용합니다. `school` 같은 중복 이름과 열린 경로 `Bakery, School`이 거절되어야 합니다. Bakery를 S로 바꾸고 그룹의 드론 수를 3, 경로를 `Bakery, School, Bakery`로 설정합니다. **Play** 후 툴바 시각 0·5·10초에 한 대씩 출발하고 반복 순회하는지 확인합니다.
-5. **Pause**에서 드론과 시간이 멈추고, 재생하면 같은 위치와 시간에서 이어져야 합니다. 실행·일시정지 중에는 검색과 카메라를 사용해 보고 **Reset** 후 드론은 사라지되 설정은 유지되는지 확인합니다. **Menu → Save Flight Points and Exit** 후 플레이어를 다시 열어 같은 지도에서 점·그룹·경로가 복원되고 드론은 아직 없는지 확인합니다.
+3. 탑다운에서 키보드 `Shift+=`와 `-`, 숫자패드 `+`와 `-`, 마우스 휠로 확대·축소합니다. 키 한 번에 한 단계만 동작하는지 확인합니다. 자유 카메라에서는 같은 키로 시선 방향을 따라 앞뒤로 이동합니다. 검색창, 좌표, **Purpose** 입력란에 부호를 입력할 때는 카메라가 움직이지 않아야 합니다.
+4. 마커를 클릭해 **Flight Point Details**를 엽니다. **X**는 중심 기준 동쪽, **Y**는 중심 기준 북쪽, **Z**는 현지 지면 기준 높이입니다. 음수 X나 Y를 넣고 **Apply Position**을 누른 뒤, 지도 밖 좌표나 음수 Z가 기존 위치를 유지한 채 거절되는지 확인합니다. 지붕 경계값은 `ground.asc` 사본의 표고를 모두 100으로 설정한 뒤 서쪽 홀 내부로 옮겨 확인합니다. **Apply Position** 후 Z 21 m는 **Blocked**, 22 m는 **Active**여야 합니다.
+5. 평탄화하지 않은 샘플 지도에서 탑다운 마커를 경사지로 드래그합니다. 미리보기 위치에 놓으면 X/Y만 바뀌고 Z는 유지되어야 합니다. 지도 밖에 놓거나 드래그 중 **Esc**를 누르거나 시점을 전환하면 기존 위치로 돌아와야 합니다. 자유 카메라와 점 추가 중에는 드래그로 위치를 바꿀 수 없어야 합니다. 두 카메라 모드에서 고정된 Z의 마커가 확대·축소해도 화면에서 같은 크기인지 확인합니다. Z가 높은 점은 더 크게 표시되어야 합니다.
+6. 지붕 밖의 두 점을 `Bakery`와 `School`로 지정하고 **Apply Name**으로 적용합니다. `school` 같은 중복 이름과 열린 경로 `Bakery, School`이 거절되어야 합니다. Bakery의 목적은 비워 두고 그룹에 드론 3대와 `Bakery, School, Bakery`를 설정합니다. **Play** 후 0·5·10초 출발과 반복 순회를 확인합니다. 실행·일시정지 중에는 줌을 사용할 수 있고, 위치·목적·색상 편집과 드래그는 **Reset** 후 다시 가능해야 합니다.
+7. 점 하나에 **Purpose**와 **Color**를 지정하고 다른 점에서 **Reuse Purpose**를 사용합니다. 선택 테두리와 차단·비활성 기호를 확인합니다. **Menu → Save Flight Points and Exit** 후 다시 열어 새 점의 위치·목적·색상과 경로 순서가 복원되는지 확인합니다. 업데이트 전 `flight.json`이 있는 지도에서도 기존 위치·그룹·경로가 유지되고 W/S/R/C가 편집 가능한 목적과 기본 색상으로 표시되는지 확인합니다. 해당 지도를 저장하고 한 번 더 엽니다.
 
 Launch the Windows player to open **Saved Maps**. In the Unity Editor, open NeighborhoodDemo and choose **Saved Maps** from the demo toolbar. For a first import:
 
 1. Choose **Create Map → Import Local Files → Use synthetic sample files and center**. This selects the two files shipped in `Assets/StreamingAssets/SyntheticCity/` and fills their provenance. In a player, these files are under `SkyDeliverySimulator_Data/StreamingAssets/SyntheticCity/`.
 2. Enter `우리동네123`, set the creation date to `2026-12-08`, and keep the 500 m radius. The default creation date for a new draft is the computer's local date.
 3. Choose **Review map**. Check the file names, center, radius and both source records. **Back** returns to the draft. **Confirm and Create** generates the terrain and buildings and saves the map. An import error returns you to the filled draft.
-4. The map opens facing north from above. Use **WASD** to pan and the **mouse wheel** to zoom over the map. **T** or the view button switches to perspective. Use **A/D** to strafe, **W/S** to rise/descend, **Q/E** to move backward/forward and **right-drag** to look. Switching back recalls the previous pose in each mode. **Menu → Map Details** displays the elevation reference and layer metadata.
+4. The map opens facing north from above. Use **WASD** to pan and the **mouse wheel**, **Shift+=** / **−**, or numpad **+** / **−** to zoom. **T** or the view button switches to perspective. Use **A/D** to strafe, **W/S** to rise/descend, **Q/E** to move backward/forward, and **right-drag** to look. In Free Camera, the zoom keys move along the viewing direction. The keyboard shortcuts pause when a text field has focus. **Menu → Map Details** displays the elevation reference and layer metadata.
 5. In **Saved Maps**, use **Open**, **Rename** or **Delete**. Only the display name is editable. Deletion asks for confirmation and identifies the map by name.
 
 ### Prepare local files in QGIS
@@ -90,6 +94,8 @@ The importer keeps an entire building when every exterior vertex of every part i
 Each map has a generated ID and a folder under `Application.persistentDataPath/CityMaps`. With the current Windows project settings this is `%USERPROFILE%/AppData/LocalLow/DefaultCompany/SkyDeliverySimulator/CityMaps/<id>/`. The JSON manifest holds provenance, coordinates, transform, center elevation reference and counts. The binary mesh holds terrain and buildings, so the map can reopen after moving the original inputs. New maps also retain footprint rings and estimated-roof flags. Older maps use their saved roof triangles for clearance and can report estimated heights at map level.
 
 **Menu → Save Flight Points and Exit** atomically saves `flight.json` with the point and group definitions. Routes store point IDs and display the current names. A map without this file starts with no points. A run schedules one drone per group immediately, then one every five simulated seconds. Drones fly directly between stops at 20 m/s and repeat the loop. Point clearance applies at the stops. Delete removes the selected map's generated files, including its saved flight definitions.
+
+In Flight Point Details, **X** maps to Unity X and **Y** maps to Unity Z. **Z** adds a whole number of meters to the sampled ground to obtain Unity Y. Saved coordinates retain the same convention used by earlier builds. Older flight files open with editable labels for their W/S/R/C purposes and the default Mint color. Saving writes version 2 with the same point IDs and route order. Purpose is optional for every point, including group owners.
 
 ## Files and conventions
 

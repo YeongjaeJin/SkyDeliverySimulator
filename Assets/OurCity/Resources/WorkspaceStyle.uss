@@ -15,8 +15,16 @@
 .control.pressed { background-color: rgb(21, 99, 83); color: rgb(230, 255, 242); }
 .toolbar { width: 100%; flex-wrap: wrap; }
 .toolbar .field { width: 205px; }
-.marker { position: absolute; width: 31px; height: 28px; min-height: 0; margin: 0; padding: 0; -unity-font-style: bold; color: rgb(10, 24, 25); background-color: rgb(149, 225, 199); }
-.marker:hover { background-color: rgb(197, 245, 228); }
-.marker.marker-blocked { background-color: rgb(246, 151, 114); }
-.marker.marker-disabled { background-color: rgb(149, 159, 166); }
-.marker-selected { border-width: 2px; border-color: white; }
+.marker {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    border-width: 2px;
+    border-color: rgb(31, 49, 56);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgb(10, 24, 25);
+}
+.marker:hover, .marker:focus { border-color: rgb(209, 231, 234); }
+.marker.marker-selected { border-color: white; border-width: 3px; }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.EventSystems;
 
 namespace OurCity.CameraControl
@@ -24,6 +25,9 @@ namespace OurCity.CameraControl
         Camera cityCamera;
         Pose cityOverhead;
         float cityRadius;
+        Keyboard zoomKeyboard;
+        string zoomKeyboardLayout;
+        KeyControl layoutPlus, layoutMinus;
         public Rect OverlayPixels { get; set; }
         public System.Func<Vector2, bool> BlocksPointer { get; set; }
         public bool KeyboardCaptured { get; set; }
@@ -89,13 +93,8 @@ namespace OurCity.CameraControl
                 Vector2 pixel = mouse.position.ReadValue();
                 var guiPixel = new Vector2(pixel.x, Screen.height - pixel.y);
                 overPanel = OverlayPixels.Contains(guiPixel) || (BlocksPointer?.Invoke(guiPixel) ?? false);
-                if (IsTopDown && !overPanel)
-                {
-                    float wheel = mouse.scroll.ReadValue().y;
-                    if (wheel != 0) cityCamera.orthographicSize = Mathf.Clamp(
-                        cityCamera.orthographicSize * (wheel > 0 ? 0.85f : 1.18f), 5,
-                        cityRadius * 3 / Mathf.Min(1, cityCamera.aspect));
-                }
+                float wheel = mouse.scroll.ReadValue().y;
+                if (IsTopDown && !overPanel && wheel != 0) ZoomCity(wheel > 0);
             }
             if (mouse != null && mouse.rightButton.wasPressedThisFrame)
                 dragBlocked = cityCamera != null && BlocksPointer != null ? overPanel :
@@ -120,6 +119,7 @@ namespace OurCity.CameraControl
             }
 
             if (keyboard == null || KeyboardCaptured) return;
+            if (cityCamera != null) ZoomFromKeyboard(keyboard);
             float x = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
             float vertical = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
             float depth = (keyboard.eKey.isPressed ? 1 : 0) - (keyboard.qKey.isPressed ? 1 : 0);
@@ -127,6 +127,36 @@ namespace OurCity.CameraControl
                 ? new Vector3(x, 0, vertical)
                 : transform.right * x + Vector3.up * vertical + transform.forward * depth;
             transform.position += Vector3.ClampMagnitude(direction, 1) * (movementSpeed * Time.unscaledDeltaTime);
+        }
+
+        void ZoomFromKeyboard(Keyboard keyboard)
+        {
+            string layout = keyboard.keyboardLayout;
+            if (zoomKeyboard != keyboard || zoomKeyboardLayout != layout)
+            {
+                zoomKeyboard = keyboard;
+                zoomKeyboardLayout = layout;
+                layoutPlus = keyboard.FindKeyOnCurrentKeyboardLayout("+");
+                layoutMinus = keyboard.FindKeyOnCurrentKeyboardLayout("-");
+            }
+            bool shift = keyboard.shiftKey.isPressed;
+            bool closer = keyboard.numpadPlusKey.wasPressedThisFrame ||
+                (shift && keyboard.equalsKey.wasPressedThisFrame) || (!shift && layoutPlus?.wasPressedThisFrame == true);
+            bool farther = keyboard.numpadMinusKey.wasPressedThisFrame ||
+                (!shift && (keyboard.minusKey.wasPressedThisFrame || layoutMinus?.wasPressedThisFrame == true));
+            if (closer != farther) ZoomCity(closer);
+        }
+
+        void ZoomCity(bool closer)
+        {
+            if (IsTopDown)
+            {
+                cityCamera.orthographicSize = Mathf.Clamp(cityCamera.orthographicSize * (closer ? 0.85f : 1.18f),
+                    5, cityRadius * 3 / Mathf.Min(1, cityCamera.aspect));
+                return;
+            }
+            float step = Mathf.Clamp(cityRadius * 0.1f, 10, 120);
+            transform.position += transform.forward * (closer ? step : -step);
         }
 
         public void ToggleView()
