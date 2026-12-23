@@ -70,11 +70,12 @@ namespace OurCity.Maps
             return maps;
         }
 
-        static void WriteJson(string path, object record)
+        static void WriteJson(string path, object record, MapAttempt attempt = null)
         {
             byte[] bytes = new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(record,true));
             using var file = new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
             file.Write(bytes,0,bytes.Length);
+            attempt?.Stage("manifest_flush", "Flushing map metadata…");
             file.Flush(true);
         }
 
@@ -116,8 +117,9 @@ namespace OurCity.Maps
             return SaveSnapshot(record, model);
         }
 
-        internal MapRecord SaveSnapshot(MapRecord record, CityModel model)
+        internal MapRecord SaveSnapshot(MapRecord record, CityModel model, MapAttempt attempt = null)
         {
+            attempt?.Stage("save_prepare", "Preparing map files…");
             record.Validate();
             record.id = Guid.NewGuid().ToString("N");
             record.footprints.imported = record.elevation.imported = DateTimeOffset.Now.ToString("o");
@@ -126,6 +128,7 @@ namespace OurCity.Maps
             Directory.CreateDirectory(stage);
             try
             {
+                attempt?.Stage("geometry_write", "Writing terrain and buildings…");
                 using (var file = new FileStream(Path.Combine(stage,Geometry),FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 using (var writer = new BinaryWriter(file))
                 {
@@ -133,14 +136,22 @@ namespace OurCity.Maps
                     WriteSurface(writer,model.terrain);
                     WriteSurface(writer,model.buildings);
                     RoofFootprint.Write(writer, model.clearance);
+                    attempt?.Stage("geometry_flush", "Flushing map geometry…");
                     writer.Flush();
                     file.Flush(true);
                 }
-                WriteJson(Path.Combine(stage,Manifest),record);
+                attempt?.Stage("manifest_write", "Writing map metadata…");
+                WriteJson(Path.Combine(stage,Manifest),record,attempt);
+                attempt?.Stage("finalize", "Finalizing saved map…");
                 Directory.Move(stage,Folder(record.id));
                 return record;
             }
-            finally { if (Directory.Exists(stage)) RemoveFiles(stage); }
+            catch { attempt?.NoteFailure(); throw; }
+            finally
+            {
+                attempt?.Stage("cleanup", "Checking staged files…");
+                if (Directory.Exists(stage)) RemoveFiles(stage);
+            }
         }
 
         public MapRecord Open(string id, out CityModel model)

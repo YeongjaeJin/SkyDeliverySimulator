@@ -77,7 +77,8 @@ namespace OurCity.Maps
             }
         }
 
-        public static async Task<Result> Fetch(MapRecord map, MapProviderSettings settings, CancellationToken token)
+        public static async Task<Result> Fetch(MapRecord map, MapProviderSettings settings, CancellationToken token,
+            MapAttempt progress = null)
         {
             // EPSG:4326 BBOX uses latitude/longitude. GML2 geometries use longitude/latitude.
             double margin = map.radius + 25;
@@ -96,7 +97,7 @@ namespace OurCity.Maps
                 corners.Max(p => p.lat), corners.Max(p => p.lon)), 0).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             result.Skipped = rejected.Count + unidentifiedRejected;
-            UnityEngine.Debug.Log($"[CityMaps WFS] requests={requests} unique={result.Features.Count} " +
+            if (progress == null) UnityEngine.Debug.Log($"[CityMaps WFS] requests={requests} unique={result.Features.Count} " +
                 $"rejected={result.Skipped} unresolvedBoxes={result.UnresolvedBoxes}");
             return result;
 
@@ -104,6 +105,7 @@ namespace OurCity.Maps
             {
                 result.UnresolvedBoxes++;
                 result.Issues.Add(issue);
+                progress?.WfsResult(result.UnresolvedBoxes, rejected.Count + unidentifiedRejected);
             }
 
             async Task<Collection> Request(Box box, string type)
@@ -111,6 +113,7 @@ namespace OurCity.Maps
                 if (requests >= MaxRequests)
                     throw new QueryFailure("VWorld request limit reached before the area was fully checked.", true);
                 requests++;
+                progress?.Stage("wfs_request", "Fetching VWorld coverage batches…", requests - 1);
                 string url = Endpoint + "?typename=" + FeatureType + "&srsName=EPSG%3A4326&bbox=" +
                     OnlineMapRequests.Escape(box.Query) + "&maxFeatures=1000&resultType=" + type +
                     "&output=" + OnlineMapRequests.Escape("text/xml; subtype=gml/2.1.2") +
@@ -122,29 +125,31 @@ namespace OurCity.Maps
                 try
                 {
                     var bytes = await OnlineMapRequests.Get(url, Service, 24 * 1024 * 1024, budget.Token,
-                        code => status = code, partial =>
+                        code => { status = code; progress?.Http(code); }, partial =>
                         {
                             if (type != "results" || partial.Length <= (interrupted?.Length ?? 0)) return;
                             interrupted = partial;
                             interruptedStatus = status;
-                        }).ConfigureAwait(false);
+                        }, retry => progress?.Request(false, retry)).ConfigureAwait(false);
+                    progress?.Stage("wfs_parse", "Reading VWorld coverage batches…", requests - 1);
                     var collection = Parse(bytes, budget.Token, out string root);
                     return Report(collection, root, status);
                 }
                 catch (QueryFailure ex)
                 {
                     // The parser only creates fixed diagnostic messages. Never print server exception bodies.
-                    UnityEngine.Debug.LogWarning($"[CityMaps WFS] type={type} status={status} {ex.Message}");
+                    if (progress == null) UnityEngine.Debug.LogWarning($"[CityMaps WFS] type={type} status={status} {ex.Message}");
                     throw;
                 }
                 catch (InvalidDataException ex)
                 {
-                    UnityEngine.Debug.LogWarning($"[CityMaps WFS] type={type} status={status}");
+                    if (progress == null) UnityEngine.Debug.LogWarning($"[CityMaps WFS] type={type} status={status}");
                     if (interrupted != null && status != 401 && status != 403 && status != 429)
                     {
                         try
                         {
                             // A dropped HTTP stream may have contained complete GML members.
+                            progress?.Stage("wfs_parse", "Reading usable VWorld records…", requests - 1);
                             var collection = Parse(interrupted, budget.Token, out string root);
                             collection.Damaged = true;
                             return Report(collection, root, interruptedStatus);
@@ -159,6 +164,7 @@ namespace OurCity.Maps
                 Collection Report(Collection collection, string root, int code)
                 {
                     result.ReceivedCollection = true;
+                    if (progress != null) { progress.Count(requests); return collection; }
                     static string CountText(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";
                     UnityEngine.Debug.Log($"[CityMaps WFS] type={type} status={code} root={root} " +
                         $"numberMatched={CountText(collection.Matched)} numberOfFeatures={CountText(collection.Features)} " +
@@ -241,6 +247,7 @@ namespace OurCity.Maps
 
             bool KeepRecords(Collection records, Box box)
             {
+                progress?.Stage("wfs_filter", "Checking projected building footprints…", requests);
                 var cornersOfBox = new[]
                 {
                     KoreaProjection.Project(box.West, box.South), KoreaProjection.Project(box.West, box.North),
@@ -273,7 +280,8 @@ namespace OurCity.Maps
                         rejected.Add(id + ":" + Convert.ToBase64String(digest.ComputeHash(data)));
                     }
                 }
-                UnityEngine.Debug.Log($"[CityMaps WFS] records={records.Records.Count} rejected={invalid}");
+                progress?.WfsResult(result.UnresolvedBoxes, rejected.Count + unidentifiedRejected);
+                if (progress == null) UnityEngine.Debug.Log($"[CityMaps WFS] records={records.Records.Count} rejected={invalid}");
                 return invalid == 0;
             }
         }

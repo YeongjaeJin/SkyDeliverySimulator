@@ -363,15 +363,26 @@ namespace OurCity.Maps
         async void GenerateOnline()
         {
             if (!pin.HasValue || onlineWork != null) return;
+            var attempt = new MapAttempt("generate", "Preparing preview…");
+            attempt.Stage("start_frame", "Preparing preview…");
             await WithOnlineWork("Preparing preview…", async token =>
             {
+                ShowAttempt(attempt, "Generating preview…", () =>
+                {
+                    attempt.NoteFailure();
+                    attempt.Stage("cancel_wait", "Cancelling…");
+                    onlineWork?.Cancel();
+                });
+                await ShowBeforeWork();
+                token.ThrowIfCancellationRequested();
                 var record = JsonUtility.FromJson<MapRecord>(JsonUtility.ToJson(onlineDraft));
-                var model = await OnlineCityImporter.Generate(record, MapProviderSettings.Load(),
-                    text => onlineProgress.text = text, token);
+                var model = await OnlineCityImporter.Generate(record, MapProviderSettings.Load(), attempt, token);
+                attempt.Stage("preview_mesh_frame", "Preparing preview geometry…");
+                await ShowBeforeWork();
                 token.ThrowIfCancellationRequested();
                 previewRecord = record;
                 previewModel = model;
-                try { ShowGeometry(model, record); }
+                try { ShowGeometry(model, record, attempt); }
                 catch
                 {
                     navigation.enabled = false;
@@ -380,27 +391,34 @@ namespace OurCity.Maps
                     previewRecord = null;
                     throw;
                 }
+                attempt.Stage("preview_ready", "Opening preview…");
                 ReleaseTiles();
                 Navigate(Page.OnlinePreview);
-            });
+                await Awaitable.EndOfFrameAsync(destroyCancellationToken);
+                attempt.Finish(record.coverage == MapCoverage.Partial ? "partial" : "verified");
+            }, attempt);
         }
 
-        async Task WithOnlineWork(string status, Func<CancellationToken, Task> operation)
+        async Task WithOnlineWork(string status, Func<CancellationToken, Task> operation, MapAttempt attempt = null)
         {
             using var request = new CancellationTokenSource();
             onlineWork = request;
-            SetOnlineBusy(true, status);
+            SetOnlineBusy(true, attempt == null ? status : "");
+            if (attempt != null) cancelButton.style.display = DisplayStyle.None;
             try { await operation(request.Token); }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException ex)
             {
+                attempt?.Finish("cancelled", ex);
                 if (onlineWork == request) SetError("Request cancelled. Generate Preview or search again.");
             }
             catch (InvalidDataException ex)
             {
+                attempt?.Finish("failed", ex);
                 if (onlineWork == request) SetError(ex.Message);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                attempt?.Finish("failed", ex);
                 if (onlineWork == request) SetError("Online map processing failed. Retry or use Import Local Files.");
             }
             finally
@@ -408,7 +426,11 @@ namespace OurCity.Maps
                 if (onlineWork == request)
                 {
                     onlineWork = null;
-                    if (page == Page.Online) SetOnlineBusy(false, "");
+                    if (page == Page.Online)
+                    {
+                        if (attempt != null) CloseModal();
+                        SetOnlineBusy(false, "");
+                    }
                 }
             }
         }
@@ -420,7 +442,12 @@ namespace OurCity.Maps
             root.Add(world);
             var panel = Overlay(390, 12, right: 12, bottom: 12, scroll: true);
             Label(panel, "3D Map Preview", "title");
-            errorLabel = Label(panel, "", "error");
+            errorLabel = Label(root, "", "error");
+            errorLabel.AddToClassList("surface");
+            errorLabel.style.position = Position.Absolute;
+            errorLabel.style.left = 12;
+            errorLabel.style.bottom = 12;
+            errorLabel.style.maxWidth = Length.Percent(46);
             SetError(error);
             Field(panel, "Map name", previewRecord.name, v => previewRecord.name = onlineDraft.name = v);
             Field(panel, "Map date", previewRecord.creationDate, v => previewRecord.creationDate = onlineDraft.creationDate = v);
@@ -434,37 +461,78 @@ namespace OurCity.Maps
                 previewRecord = null;
                 Navigate(Page.Online);
             });
-            var confirmation = new VisualElement();
-            var save = Button(panel, "Save Map", () =>
+            Button(panel, "Save Map", () =>
             {
-                if (previewRecord.coverage != MapCoverage.Partial) { SaveOnline(panel); return; }
-                confirmation.style.display = DisplayStyle.Flex;
+                if (savingMap || modal?.panel != null) return;
+                if (previewRecord.coverage == MapCoverage.Partial) ConfirmPartialSave(panel);
+                else SaveOnline(panel, new MapAttempt("save", "Saving map…"));
             });
-            if (previewRecord.coverage == MapCoverage.Partial)
-            {
-                confirmation.style.display = DisplayStyle.None;
-                panel.Add(confirmation);
-                Label(confirmation, "Building coverage is incomplete or unverified. The warning will be saved with this map.", "error");
-                Button(confirmation, "Save Partial Map", () => SaveOnline(panel));
-                Button(confirmation, "Cancel Save", () => confirmation.style.display = DisplayStyle.None);
-            }
         }
 
-        async void SaveOnline(VisualElement panel)
+        async void SaveOnline(VisualElement panel, MapAttempt attempt)
         {
+            if (savingMap) return;
+            savingMap = true;
             panel.SetEnabled(false);
+            MapRecord saved = null;
             try
             {
-                var record = previewRecord;
+                attempt.MapResult(previewRecord);
+                attempt.Stage("save_frame", "Preparing map files…");
+                ShowAttempt(attempt, "Saving map…");
+                await ShowBeforeWork();
+                var record = JsonUtility.FromJson<MapRecord>(JsonUtility.ToJson(previewRecord));
                 var model = previewModel;
-                await Task.Run(() => store.SaveSnapshot(record, model));
-                if (this == null) return;
+                saved = await Task.Run(() => store.SaveSnapshot(record, model, attempt));
+                if (this == null) { attempt.Finish("saved_window_closed"); return; }
+
+                attempt.Stage("library_read", "Refreshing saved maps…");
+                var errors = new List<string>();
+                List<MapRecord> library;
+                try { library = await Task.Run(() => store.List(errors)); }
+                catch (Exception)
+                {
+                    if (this == null) { attempt.Finish("saved_window_closed"); return; }
+                    library = new List<MapRecord>(maps);
+                    errors.Add("The map was saved. The saved maps list could not be fully refreshed.");
+                }
+                if (this == null) { attempt.Finish("saved_window_closed"); return; }
+                if (!library.Any(map => map.id == saved.id))
+                {
+                    library.Add(saved);
+                    library.Sort((a, b) => string.Compare(a.name, b.name, StringComparison.CurrentCulture));
+                }
+
+                attempt.Stage("library_ready", "Opening saved maps…");
                 previewModel = null;
                 previewRecord = null;
-                ShowLibrary();
+                PresentLibrary(library, errors);
+                await Awaitable.EndOfFrameAsync(destroyCancellationToken);
+                attempt.Finish(errors.Count == 0 ? "saved" : "saved_library_warning");
             }
-            catch (Exception ex) { if (this != null) SetError(ex.Message); }
-            finally { panel.SetEnabled(true); }
+            catch (Exception ex)
+            {
+                attempt.Finish(saved != null ? "saved_library_warning" : "failed", ex);
+                if (this != null)
+                {
+                    if (saved != null)
+                        PresentLibrary(new List<MapRecord> { saved }, new List<string> { "The map was saved. Reopen Saved Maps to refresh the list." });
+                    else
+                    {
+                        string step = attempt.FailureLabel.TrimEnd('…');
+                        SetError(ex is InvalidDataException ? ex.Message : $"Save failed at “{step}”. Retry from this preview.");
+                    }
+                }
+            }
+            finally
+            {
+                savingMap = false;
+                if (this != null)
+                {
+                    CloseModal();
+                    panel.SetEnabled(true);
+                }
+            }
         }
 
         void CancelOnlineWork()
@@ -477,6 +545,7 @@ namespace OurCity.Maps
         {
             if (onlineWork == null) return;
             CancelOnlineWork();
+            CloseModal();
             SetOnlineBusy(false, "");
         }
         void ReleaseTiles()

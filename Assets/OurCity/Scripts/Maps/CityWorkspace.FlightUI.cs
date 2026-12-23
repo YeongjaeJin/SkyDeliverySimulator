@@ -21,7 +21,6 @@ namespace OurCity.Maps
             world.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.target != world || evt.button != 0) return;
-                if (searchOpen) { CloseSearch(); return; }
                 if (!placing) return;
                 if (terrain.Raycast(FlightMapRay(evt.position), out var hit, lens.farClipPlane))
                 {
@@ -38,12 +37,17 @@ namespace OurCity.Maps
             root.Add(bar);
             playControl = Button(bar, "Play", () => { PlayPause(); RefreshInspector(); });
             resetControl = Button(bar, "Reset", () => { ResetFlight(); RefreshInspector(); });
-            viewControl = Button(bar, "", navigation.ToggleView);
+            viewControl = Button(bar, "", () => { CloseSearch(); navigation.ToggleView(); });
             placeControl = Button(bar, "➚ Add Flight Point", () => { TogglePlacement(); RefreshInspector(); });
             placeControl.tooltip = "Click terrain to add a flight point. Click the tool again to finish.";
             var searchField = Field(bar, "", search, value => { search = value; OpenSearch(); });
             searchField.textEdition.placeholder = "Search Flight Points";
-            searchField.RegisterCallback<FocusInEvent>(_ => OpenSearch());
+            searchField.RegisterCallback<FocusInEvent>(_ => OpenSearch(true));
+            searchField.RegisterCallback<FocusOutEvent>(evt =>
+            {
+                var next = evt.relatedTarget as VisualElement;
+                if (next != null && !WithinSearch(next) && !Within(searchResults, next)) CloseSearch(false);
+            });
             flightSearch = searchField;
             clockLabel = Label(bar, "");
             if (selected.coverage == MapCoverage.Partial)
@@ -127,9 +131,10 @@ namespace OurCity.Maps
             UpdateMarkers();
         }
 
-        void OpenSearch()
+        void OpenSearch(bool focusEntering = false)
         {
-            if (searchResults == null) return;
+            if (searchResults == null ||
+                (!focusEntering && !WithinSearch(root.focusController?.focusedElement as VisualElement))) return;
             searchOpen = true;
             searchResults.style.left = flightSearch.worldBound.xMin;
             searchResults.style.top = flightSearch.worldBound.yMax;
@@ -146,18 +151,33 @@ namespace OurCity.Maps
             });
         }
 
-        void CloseSearch()
+        static bool Within(VisualElement container, VisualElement element) =>
+            container != null && element != null && (container == element || container.Contains(element));
+
+        bool WithinSearch(VisualElement element) => Within(flightSearch, element);
+
+        void CloseSearch(bool releaseFocus = true)
         {
+            if (!searchOpen) return;
             searchOpen = false;
-            (root.focusController?.focusedElement as VisualElement)?.Blur();
+            var focused = root.focusController?.focusedElement as VisualElement;
+            if (releaseFocus && (WithinSearch(focused) || Within(searchResults, focused))) focused.Blur();
             searchResults.style.display = DisplayStyle.None;
         }
 
         void DismissFlightSearch(PointerDownEvent evt)
         {
             if (page != Page.View || !searchOpen || !(evt.target is VisualElement target) ||
-                flightSearch.Contains(target) || searchResults.Contains(target) || target == world) return;
+                WithinSearch(target) || Within(searchResults, target)) return;
             CloseSearch();
+            if (Within(world, target)) evt.StopImmediatePropagation();
+        }
+
+        void DismissFlightSearchOnEscape(KeyDownEvent evt)
+        {
+            if (page != Page.View || !searchOpen || evt.keyCode != KeyCode.Escape) return;
+            CloseSearch();
+            evt.StopImmediatePropagation();
         }
 
         void RefreshInspector()

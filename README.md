@@ -46,6 +46,15 @@ The demo is the only enabled desktop build scene. The original template sample s
 3. 주변에 낮은 곳과 높은 곳이 있는 경사지에 핀을 둡니다. 핀의 지면은 로컬 0 m이고, 지도 상세의 최저·최고 높이에 각각 음수와 양수가 표시되어야 합니다. 탑다운과 자유 카메라에서 지형 굴곡과 건물 바닥을 확인합니다.
 4. VWorld 요청이 실패하면 지형 미리보기와 **Partial** 경고가 표시되어야 합니다. **Save Map → Save Partial Map**으로 확인한 뒤 다시 열어 경고와 높이 범위를 확인합니다. 표고 타일을 받을 수 없으면 **Failed**가 표시되고 핀과 반경이 유지되어야 합니다. 이전 저장 지도 하나도 열어 보세요. 기존 지형은 표시되고 데이터 상태는 **Coverage not assessed**로 남아야 합니다.
 
+### Windows 지도 진행과 키보드 확인
+
+테스트 빌드 식별자는 `MapProgress-20261223.1`입니다. 아래 Windows 확인은 모두 보류 상태입니다.
+
+1. 이전과 같은 공개 핀에 반경 **500 m**를 설정하고 **Generate Preview**를 누릅니다. 진행 표시가 바로 나타나는지, 경과 시간과 단계가 바뀌는지 확인합니다. 한 번 취소한 뒤 재시도하고 가장 오래 걸린 단계와 **Partial**의 실제 사유를 기록합니다.
+2. 낮은 창에서 **Save Map**을 눌러 **Save Partial Map**과 **Cancel Save**가 바로 보이는지 확인합니다. 한 번 취소해 미리보기가 남는지 확인한 뒤, 다시 열어 저장을 두 번 클릭합니다. **Saving map…**이 표시되고 목록에 항목 하나만 생겨야 합니다. 저장본을 열어 건물, 음수·양수 상대 높이, 경고를 비교합니다. **Verified** 미리보기가 있으면 확인 창 없이 저장되는 흐름도 확인합니다.
+3. 검색창 클릭 또는 Tab으로 텍스트를 입력합니다. 검색 결과 선택, Escape, 지도 클릭, **T** 시점 전환과 WASD를 10회 반복합니다. 검색을 닫기만 한 지도 클릭으로 점을 만들거나 선택하는지 확인합니다. 두 뷰에서 `=`, `Shift+=`, `-`, 숫자패드 `+`/`-`와 휠을 확인합니다. 텍스트나 숫자 필드를 편집하는 동안 카메라가 움직이지 않아야 합니다.
+4. 공유할 때는 `%USERPROFILE%\AppData\LocalLow\DefaultCompany\SkyDeliverySimulator\Player.log`의 `[CityMapAttempt]`로 시작하는 줄 중 해당 생성·저장 시도만 복사합니다. `stages_ms`는 처리 단계별 시간이고, `confirmation_ms`는 저장 결정을 기다린 시간입니다. 확인한 화면 문구와 빌드 식별자를 함께 적어 주세요.
+
 ### Online data contract
 
 - Geoapify address search applies the South Korea country filter. Geoapify OSM Bright raster tiles are for pin placement. The app credits Geoapify, OpenMapTiles and OpenStreetMap on the 2D view. [Search API](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/) · [Tile API and attribution](https://apidocs.geoapify.com/docs/maps/map-tiles/)

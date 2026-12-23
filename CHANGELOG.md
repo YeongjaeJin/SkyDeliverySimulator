@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23
+
+- Added separate generation and save progress with elapsed time, measured work counts, and a local `[CityMapAttempt]` summary. The summary keeps confirmation time separate from processing.
+- Moved partial-map confirmation into a visible dialog and kept saving and library refresh feedback outside the disabled preview. Partial coverage reasons and estimated building heights remain visible after reopening.
+- Reserved WASD for the map camera outside text fields. Search releases focus on Escape, result selection, and map dismissal. Equals zooms in with either Shift state, and wheel zoom works in both map views.
+- Editor and player reference compilation, eight isolated regression checks, and the Windows x64 batch build passed. Windows interaction and provider timings are pending owner verification. [Korean checklist](README.md#windows-지도-진행과-키보드-확인)
+
 ## 2026-12-18
 
 - Korean pin generation now reads actual VWorld results when WFS hits metadata is unusable. Capped boxes are subdivided and usable records are retained when coverage remains unresolved.

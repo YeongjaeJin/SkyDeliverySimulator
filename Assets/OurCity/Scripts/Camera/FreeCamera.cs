@@ -31,6 +31,7 @@ namespace OurCity.CameraControl
         public Rect OverlayPixels { get; set; }
         public System.Func<Vector2, bool> BlocksPointer { get; set; }
         public bool KeyboardCaptured { get; set; }
+        public System.Func<bool> CapturesKeyboard { get; set; }
         public bool ViewLocked { get; set; }
 
         public void FocusCity(Vector3 target)
@@ -76,7 +77,8 @@ namespace OurCity.CameraControl
         {
             if (!focused) { ReleaseCursor(); return; }
             var keyboard = Keyboard.current;
-            if (!KeyboardCaptured && keyboard != null && keyboard.tKey.wasPressedThisFrame) ToggleView();
+            bool keyboardCaptured = KeyboardCaptured || (CapturesKeyboard?.Invoke() ?? false);
+            if (!keyboardCaptured && keyboard != null && keyboard.tKey.wasPressedThisFrame) ToggleView();
             if (blend < 1)
             {
                 blend = Mathf.MoveTowards(blend, 1, Time.unscaledDeltaTime / Mathf.Max(0.01f, transitionSeconds));
@@ -94,12 +96,12 @@ namespace OurCity.CameraControl
                 var guiPixel = new Vector2(pixel.x, Screen.height - pixel.y);
                 overPanel = OverlayPixels.Contains(guiPixel) || (BlocksPointer?.Invoke(guiPixel) ?? false);
                 float wheel = mouse.scroll.ReadValue().y;
-                if (IsTopDown && !overPanel && wheel != 0) ZoomCity(wheel > 0);
+                if (!keyboardCaptured && !overPanel && wheel != 0) ZoomCity(wheel > 0);
             }
             if (mouse != null && mouse.rightButton.wasPressedThisFrame)
                 dragBlocked = cityCamera != null && BlocksPointer != null ? overPanel :
                     overPanel || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
-            bool wantsLook = !IsTopDown && !dragBlocked && mouse != null && mouse.rightButton.isPressed;
+            bool wantsLook = !keyboardCaptured && !IsTopDown && !dragBlocked && mouse != null && mouse.rightButton.isPressed;
             if (wantsLook && !looking)
             {
                 previousLock = Cursor.lockState;
@@ -118,7 +120,7 @@ namespace OurCity.CameraControl
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0);
             }
 
-            if (keyboard == null || KeyboardCaptured) return;
+            if (keyboard == null || keyboardCaptured) return;
             if (cityCamera != null) ZoomFromKeyboard(keyboard);
             float x = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
             float vertical = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
@@ -139,11 +141,10 @@ namespace OurCity.CameraControl
                 layoutPlus = keyboard.FindKeyOnCurrentKeyboardLayout("+");
                 layoutMinus = keyboard.FindKeyOnCurrentKeyboardLayout("-");
             }
-            bool shift = keyboard.shiftKey.isPressed;
-            bool closer = keyboard.numpadPlusKey.wasPressedThisFrame ||
-                (shift && keyboard.equalsKey.wasPressedThisFrame) || (!shift && layoutPlus?.wasPressedThisFrame == true);
-            bool farther = keyboard.numpadMinusKey.wasPressedThisFrame ||
-                (!shift && (keyboard.minusKey.wasPressedThisFrame || layoutMinus?.wasPressedThisFrame == true));
+            bool closer = keyboard.numpadPlusKey.wasPressedThisFrame || keyboard.equalsKey.wasPressedThisFrame ||
+                layoutPlus?.wasPressedThisFrame == true;
+            bool farther = keyboard.numpadMinusKey.wasPressedThisFrame || keyboard.minusKey.wasPressedThisFrame ||
+                layoutMinus?.wasPressedThisFrame == true;
             if (closer != farther) ZoomCity(closer);
         }
 

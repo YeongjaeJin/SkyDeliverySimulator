@@ -63,7 +63,7 @@ namespace OurCity.Maps
 
         void Navigate(Page next)
         {
-            if (page == Page.Online && next != Page.Online) CancelOnlineWork();
+            if (page == Page.Online && next != Page.Online && next != Page.OnlinePreview) CancelOnlineWork();
             page = next;
             SetError("");
             DrawPage();
@@ -71,11 +71,18 @@ namespace OurCity.Maps
 
         void ShowLibrary()
         {
+            var errors = new List<string>();
+            List<MapRecord> library;
+            try { library = store.List(errors); }
+            catch (Exception ex) { library = new List<MapRecord>(); errors.Add(ex.Message); }
+            PresentLibrary(library, errors);
+        }
+
+        void PresentLibrary(List<MapRecord> library, List<string> errors)
+        {
             navigation.enabled = false;
             DisposeModel();
-            var errors = new List<string>();
-            try { maps = store.List(errors); }
-            catch (Exception ex) { maps.Clear(); errors.Add(ex.Message); }
+            maps = library;
             page = Page.Library;
             SetError(string.Join("\n", errors));
             DrawPage();
@@ -155,20 +162,23 @@ namespace OurCity.Maps
             Navigate(Page.View);
         }
 
-        void ShowGeometry(CityModel model, MapRecord record)
+        void ShowGeometry(CityModel model, MapRecord record, MapAttempt attempt = null)
         {
             city = model;
             modelRoot = new GameObject("Generated city");
             modelRoot.transform.SetParent(transform,false);
-            Bounds bounds = AddSurface(model.terrain,"Ground elevation",new Color(0.27f,0.44f,0.38f));
+            attempt?.Stage("unity_terrain", "Preparing terrain for the preview…");
+            Bounds bounds = AddSurface(model.terrain,"Ground elevation",new Color(0.27f,0.44f,0.38f),attempt);
+            attempt?.Stage("unity_buildings", "Preparing buildings for the preview…");
             if (model.buildings.vertices.Count != 0)
                 bounds.Encapsulate(AddSurface(model.buildings,"Buildings",new Color(0.89f,0.74f,0.5f)));
             cityBounds = bounds;
+            attempt?.Stage("camera", "Framing map preview…");
             navigation.enabled = true;
             navigation.FrameCity(record.radius, bounds);
         }
 
-        Bounds AddSurface(MapSurface surface, string title, Color tint)
+        Bounds AddSurface(MapSurface surface, string title, Color tint, MapAttempt attempt = null)
         {
             var mesh = new Mesh { name = title, indexFormat = surface.vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             owned.Add(mesh);
@@ -185,6 +195,7 @@ namespace OurCity.Maps
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
             if (surface == city.terrain)
             {
+                attempt?.Stage("unity_collider", "Preparing terrain collisions…");
                 terrain = go.AddComponent<MeshCollider>();
                 terrain.sharedMesh = mesh;
             }

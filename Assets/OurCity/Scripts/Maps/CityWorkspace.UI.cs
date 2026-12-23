@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UIElements;
 
@@ -13,6 +14,7 @@ namespace OurCity.Maps
         VisualElement root, world;
         Label errorLabel;
         Font interfaceFont;
+        InputActionAsset workspaceActions;
 
         void InitializeWorkspaceUI()
         {
@@ -20,6 +22,18 @@ namespace OurCity.Maps
             {
                 var input = new GameObject("Map UI Input", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 input.transform.SetParent(transform, false);
+                var module = input.GetComponent<InputSystemUIInputModule>();
+                if (module.actionsAsset != null)
+                {
+                    // Workspace camera keys must not navigate the UI into a text field.
+                    workspaceActions = Instantiate(module.actionsAsset);
+                    module.actionsAsset = workspaceActions;
+                    var move = module.move?.action;
+                    if (move != null)
+                        for (int i = 0; i < move.bindings.Count; i++)
+                            if (move.bindings[i].path is "<Keyboard>/w" or "<Keyboard>/a" or "<Keyboard>/s" or "<Keyboard>/d")
+                                move.ApplyBindingOverride(i, "");
+                }
             }
             panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
             panelSettings.themeStyleSheet = Resources.Load<ThemeStyleSheet>("Workspace");
@@ -45,23 +59,20 @@ namespace OurCity.Maps
                 var picked = root.panel.Pick(RuntimePanelUtils.ScreenToPanel(root.panel, pixel));
                 return picked != null && picked != world;
             };
-            root.RegisterCallback<FocusInEvent>(evt =>
+            navigation.CapturesKeyboard = () =>
             {
-                var element = evt.target as VisualElement;
-                navigation.KeyboardCaptured = element is TextField || element?.GetFirstAncestorOfType<TextField>() != null;
-            });
-            root.RegisterCallback<FocusOutEvent>(_ => root.schedule.Execute(() =>
-            {
-                var focus = root.focusController?.focusedElement as VisualElement;
-                navigation.KeyboardCaptured = focus is TextField || focus?.GetFirstAncestorOfType<TextField>() != null;
-            }));
+                var focused = root.focusController?.focusedElement as VisualElement;
+                return modal?.panel != null || focused is TextField || focused?.GetFirstAncestorOfType<TextField>() != null;
+            };
             root.RegisterCallback<PointerDownEvent>(DismissFlightSearch, TrickleDown.TrickleDown);
+            root.RegisterCallback<KeyDownEvent>(DismissFlightSearchOnEscape, TrickleDown.TrickleDown);
         }
 
         void DisposeWorkspaceUI()
         {
             if (panelSettings != null) Destroy(panelSettings);
             if (interfaceFont != null) Destroy(interfaceFont);
+            if (workspaceActions != null) Destroy(workspaceActions);
         }
 
         void Run(Action action)
@@ -131,6 +142,7 @@ namespace OurCity.Maps
         void DrawPage()
         {
             if (root == null) return;
+            (root.focusController?.focusedElement as VisualElement)?.Blur();
             root.Clear();
             world = null;
             errorLabel = null;
@@ -284,7 +296,8 @@ namespace OurCity.Maps
             Label(panel, map.crs + " · " + map.axes);
             if (!review)
             {
-                Label(panel, FormattableString.Invariant($"Center elevation {map.elevationReference:F2} m · {map.buildings} buildings · {map.buildings - map.unknownHeights} source heights · {map.unknownHeights} estimated (10 m)"));
+                Label(panel, FormattableString.Invariant($"Center elevation {map.elevationReference:F2} m · {map.buildings} buildings"));
+                Label(panel, $"Building heights · {map.buildings - map.unknownHeights} from source · {map.unknownHeights} estimated (10 m)");
                 Label(panel, FormattableString.Invariant(
                     $"Terrain relative to pin · min {map.terrainMin:+0.00;-0.00;0.00} m · max {map.terrainMax:+0.00;-0.00;0.00} m"));
                 if (map.coverage == MapCoverage.Partial)

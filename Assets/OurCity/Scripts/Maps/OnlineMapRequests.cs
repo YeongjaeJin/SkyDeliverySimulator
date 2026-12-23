@@ -50,11 +50,12 @@ namespace OurCity.Maps
         public static string Escape(string text) => Uri.EscapeDataString(text);
 
         public static async Task<byte[]> Get(string url, string service, int byteLimit, CancellationToken cancellation,
-            Action<int> observeStatus = null, Action<byte[]> observePartial = null)
+            Action<int> observeStatus = null, Action<byte[]> observePartial = null, Action<bool> observeAttempt = null)
         {
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 cancellation.ThrowIfCancellationRequested();
+                observeAttempt?.Invoke(attempt != 0);
                 using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                 budget.CancelAfter(TimeSpan.FromSeconds(16));
                 try

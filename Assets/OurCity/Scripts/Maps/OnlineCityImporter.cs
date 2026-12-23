@@ -40,7 +40,7 @@ namespace OurCity.Maps
                 !string.IsNullOrWhiteSpace(address.formatted) && KoreaProjection.InRegion(address.lon, address.lat)).ToArray();
         }
 
-        public static async Task<CityModel> Generate(MapRecord map, MapProviderSettings settings, Action<string> progress,
+        public static async Task<CityModel> Generate(MapRecord map, MapProviderSettings settings, MapAttempt progress,
             CancellationToken token)
         {
             map.footprints = new LayerSource
@@ -65,7 +65,7 @@ namespace OurCity.Maps
                 try
                 {
                     grid = await DownloadTerrain(map, progress, terrainBudget.Token);
-                    progress("Generating terrain relief…");
+                    progress.Stage("terrain_mesh", "Generating terrain relief…");
                     await Task.Run(() =>
                     {
                         grid.RequireCoverage(map);
@@ -84,12 +84,12 @@ namespace OurCity.Maps
                 }
             }
             map.elevation.retrieved = DateTimeOffset.UtcNow.ToString("o");
-            progress("Checking VWorld building coverage…");
+            progress.Stage("wfs_request", "Checking VWorld building coverage…");
             OnlineBuildings.Result features;
             try
             {
                 settings.RequireBuildings();
-                features = await Task.Run(() => OnlineBuildings.Fetch(map, settings, token), token);
+                features = await Task.Run(() => OnlineBuildings.Fetch(map, settings, token, progress), token);
             }
             catch (InvalidDataException ex)
             {
@@ -105,16 +105,19 @@ namespace OurCity.Maps
                 features.Issues.Add("VWorld building processing failed. Terrain is available for inspection.");
             }
             if (features.ReceivedCollection) map.footprints.retrieved = DateTimeOffset.UtcNow.ToString("o");
-            progress("Generating building meshes…");
+            progress.WfsResult(features.UnresolvedBoxes, features.Skipped);
+            progress.Stage("extrusion", "Generating building meshes…", capacity: features.Features.Count);
             await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
                 map.skippedBuildings = features.Skipped;
+                int completed = 0;
                 foreach (var building in features.Features.Values)
                 {
                     token.ThrowIfCancellationRequested();
                     try { Footprints.Add(building.wkt, building.height > 0 ? building.height : 10, building.height == 0, map, grid, model); }
                     catch (InvalidDataException) { map.skippedBuildings++; }
+                    progress.Count(++completed);
                 }
                 if (map.skippedBuildings > features.Skipped)
                     features.Issues.Add("Some returned footprints could not produce valid building meshes.");
@@ -128,14 +131,16 @@ namespace OurCity.Maps
             map.elevationCoverage = "Full selected circle with interpolation margin. Samples are spaced 10 m apart. Source resolution and accuracy vary by region.";
             map.importSettings = "EPSG:5179 easting/northing; WFS GML2 EPSG:4326; Terrarium z14 → bilinear 10 m grid; whole footprints inside the radius; 10 m estimated height.";
             map.mapReference = GeoAttribution + " · 2D reference only";
+            progress.MapResult(map);
             return model;
         }
 
-        static async Task<ElevationGrid> DownloadTerrain(MapRecord map, Action<string> progress, CancellationToken token)
+        static async Task<ElevationGrid> DownloadTerrain(MapRecord map, MapAttempt progress, CancellationToken token)
         {
             int cells = map.radius / GridSpacing;
             int size = (cells + 1) * 2 + 1;
             double west = map.east - (cells + 1) * GridSpacing, south = map.north - (cells + 1) * GridSpacing;
+            progress.Stage("terrain_coordinates", "Locating elevation tiles…");
             // Project the sample grid into Web Mercator pixel-center coordinates (north to south).
             var locations = await Task.Run(() =>
             {
@@ -159,10 +164,12 @@ namespace OurCity.Maps
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)
                 {
-                    progress($"Fetching terrain tiles · {tiles.Count + 1}/{total}");
+                    progress.Stage("terrain_request", "Fetching elevation tiles…", tiles.Count, total);
                     byte[] bytes = await OnlineMapRequests.Get($"{TerrainEndpoint}/{TerrainZoom}/{x}/{y}.png",
-                        "Mapzen elevation tiles (coverage)", 1024 * 1024, token);
+                        "Mapzen elevation tiles (coverage)", 1024 * 1024, token, progress.Http,
+                        observeAttempt: retry => progress.Request(true, retry));
                     token.ThrowIfCancellationRequested();
+                    progress.Stage("terrain_decode", "Decoding elevation tiles…", tiles.Count, total);
                     // Linear texture, byte reads and no color-space conversions.
                     var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
                     try
@@ -170,9 +177,11 @@ namespace OurCity.Maps
                         if (!ImageConversion.LoadImage(texture, bytes) || texture.width != 256 || texture.height != 256)
                             throw new InvalidDataException("Mapzen returned a missing or invalid 256-pixel elevation tile.");
                         tiles.Add((x, y), texture.GetPixels32());
+                        progress.Count(tiles.Count);
                     }
                     finally { UnityEngine.Object.Destroy(texture); }
                 }
+            progress.Stage("terrain_sample", "Sampling elevation grid…");
             return await Task.Run(() =>
             {
                 float Read(int x, int y)
